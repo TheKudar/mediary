@@ -1,3 +1,4 @@
+import { recognizeCaptions } from "./captions";
 import {CreateDialog,CreateButton,EmptyShelf,type CreateKind} from "./LibraryControls";
 import { DropZone, Metadata, CardTools } from "./StudioFields";
 import { inspectVideo, imageCover, parseChapters, type Chapter } from "./videoDetails";
@@ -922,7 +923,7 @@ function filesDb(): Promise<IDBDatabase> {
     r.onerror = () => reject(r.error);
   });
 }
-async function mediaFile(id: number, file?: File): Promise<Blob | undefined> {
+async function mediaFile(id: number | string, file?: File): Promise<Blob | undefined> {
   const db = await filesDb();
   try {
     return await new Promise((resolve, reject) => {
@@ -935,6 +936,23 @@ async function mediaFile(id: number, file?: File): Promise<Blob | undefined> {
   } finally {
     db.close();
   }
+}
+const pendingCaptions = new Map<number, Promise<string>>();
+let captionQueue = Promise.resolve();
+function captionsFor(id: number, file: Blob): Promise<string> {
+  const pending = pendingCaptions.get(id);
+  if (pending) return pending;
+  const job = captionQueue.then(async () => {
+    const key = "captions:" + id;
+    const saved = await mediaFile(key);
+    if (saved) return saved.text();
+    const text = await recognizeCaptions(file);
+    await mediaFile(key, new File([text], "ru.vtt", { type: "text/vtt" }));
+    return text;
+  }).finally(() => pendingCaptions.delete(id));
+  captionQueue = job.then(() => {}, () => {});
+  pendingCaptions.set(id, job);
+  return job;
 }
 async function passwordHash(password: string, salt: string) {
   const enc = new TextEncoder();
@@ -992,6 +1010,31 @@ function Media({
   const [src, setSrc] = useState("");
   const [error, setError] = useState("");
   const [lang, setLang] = useState("-1");
+  const [captionUrl, setCaptionUrl] = useState("");
+  const [captionStatus, setCaptionStatus] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    let url = "";
+    setCaptionUrl("");
+    setCaptionStatus("");
+    if (clip.local) {
+      setCaptionStatus("Распознаём русскую речь…");
+      mediaFile(clip.id).then(async file => {
+        if (!file) throw Error();
+        const text = await captionsFor(clip.id, file);
+        if (!active) return;
+        if (text) {
+          url = URL.createObjectURL(new Blob([text], { type: "text/vtt" }));
+          setCaptionUrl(url);
+        }
+        setCaptionStatus(text ? "Автосубтитры готовы" : "Речь не обнаружена");
+      }).catch(() => {
+        if (active) setCaptionStatus("Не удалось распознать речь");
+      });
+    }
+    return () => { active = false; if (url) URL.revokeObjectURL(url); };
+  }, [clip.id, clip.local, attempt]);
   useEffect(() => {
     let alive = true,
       url = "";
@@ -1012,7 +1055,7 @@ function Media({
   }, [clip.id]);
   useEffect(() => {
     const v = ref.current;
-    if (!v || !ready) return;
+    if (!v || !ready || clip.local) return;
     const tracks = [0, 1].map((i) => {
       const t = document.createElement("track");
       t.kind = "subtitles";
@@ -1028,7 +1071,7 @@ function Media({
         URL.revokeObjectURL(t.src);
         t.remove();
       });
-  }, [lang, ready, src]);
+  }, [lang, ready, src, clip.local]);
   return (
     <>
       <video
@@ -1045,7 +1088,16 @@ function Media({
           const v = e.currentTarget;
           if (Number.isFinite(v.duration)) onProgress(v.currentTime, v.duration);
         }}
-      />
+      >
+        {clip.local && captionUrl && <track kind="subtitles" srcLang="ru" label="Русский (авто)" src={captionUrl} />}
+      </video>
+      {clip.local && <p role="status">{captionStatus}{" "}
+        {captionUrl && <button onClick={() => {
+          const track = ref.current?.textTracks[0];
+          if (track) track.mode = track.mode === "showing" ? "disabled" : "showing";
+        }}>Вкл./выкл. субтитры</button>}
+        {captionStatus === "Не удалось распознать речь" && <button onClick={() => setAttempt(n => n + 1)}>Повторить</button>}
+      </p>}
       {!!clip.chapters?.length && (
         <section aria-label="Главы видео">
           <h2>Главы видео</h2>
@@ -1064,7 +1116,7 @@ function Media({
         </section>
       )}
       {error && <p role="alert">{error}</p>}
-      {ready && (
+      {ready && !clip.local && (
         <details open>
           <summary>Демонстрационные субтитры и расшифровка</summary>
           <select
@@ -1397,7 +1449,10 @@ export default function App() {
         setBusy(true);
         try {
           const key = edit?.id || Date.now();
-          if (file) await mediaFile(key, file);
+          if (file) {
+            await mediaFile(key, file);
+            void captionsFor(key, file).catch(() => {});
+          }
           const v: Clip = {
             ...(edit || {
               id: key,
