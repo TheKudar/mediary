@@ -1,3 +1,4 @@
+import type { Cue } from "./captions";
 import type { Chapter } from "./videoDetails";
 export type VideoItem = {
   source?: string;
@@ -15,6 +16,8 @@ export type VideoItem = {
 };
 
 export type Clip = VideoItem & {
+  publishedAt?: number;
+  captions?: Cue[];
   qualityAvailable?: boolean;
   chapters?: Chapter[];
   seconds?: number;
@@ -32,6 +35,7 @@ export type Account = {
   email: string;
 };
 export type Group = {
+  moments?: { key: string; video: number; time: number; name: string }[];
   description?: string;
   visibility?: string;
   id: string;

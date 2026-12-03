@@ -90,7 +90,13 @@ export function useLibrary(state: ServerState, onError: (message: string) => voi
         version.current = next.version;
         const merged = modelOf(next);
         last.current = JSON.stringify(personal(merged, user));
-        setModel((prev) => ({ ...merged, jobs: prev.jobs }));
+        setModel((prev) => ({
+          ...merged, jobs: prev.jobs,
+          notices: { ...merged.notices, [user]: [...new Set([
+            ...(prev.notices[user] || []).filter(n => n.startsWith("video#")),
+            ...(merged.notices[user] || []),
+          ])] },
+        }));
       } catch {
         /* Retry on the next polling interval. */
       } finally {

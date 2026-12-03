@@ -14,6 +14,6 @@ export function CreateDialog({kind,close,save}:{kind:CreateKind;close:()=>void;s
 }
 export function EmptyShelf({kind,title,text,action,onClick}:{kind:CreateKind|"saved";title:string;text:string;action:string;onClick:()=>void}){
  const Icon={folder:Folder,collections:Layers,playlists:PlaySquare,saved:Bookmark}[kind];
- return <div className="empty-shelf"><Icon size={30} strokeWidth={1.4}/><h2>{title}</h2><p>{text}</p><button onClick={onClick}>{action}</button></div>
+ return <div className="empty-shelf"><Icon size={30} strokeWidth={1.4}/><h2>{title}</h2><p>{text}</p><button type="button" className="library-action" onClick={onClick}>{(kind==="playlists"||kind==="collections")&&<Plus aria-hidden="true" size={17}/>}{action}</button></div>
 }
-export function CreateButton({kind,onClick}:{kind:CreateKind;onClick:()=>void}){return <button className="create-action" onClick={onClick}><Plus size={16}/>{names[kind]}</button>}
+export function CreateButton({kind,onClick}:{kind:CreateKind;onClick:()=>void}){return <button type="button" className="create-action library-action" onClick={onClick}><Plus size={16}/>{names[kind]}</button>}

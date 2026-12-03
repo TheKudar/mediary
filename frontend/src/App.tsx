@@ -1,3 +1,5 @@
+import { Recipients, Highlight, dayLabel } from "./Experience";
+import { readCaptions, writeVtt, type Cue } from "./captions";
 import { useLibrary } from "./useLibrary";
 import type { VideoItem, Clip, Group, ServerState } from "./libraryTypes";
 import ChannelStats from "./ChannelStats";
@@ -128,7 +130,7 @@ function Button({
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]} ${className}`}
+      className={`mediary-action action-${variant} inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]} ${className}`}
     >
       {children}
     </button>
@@ -158,6 +160,7 @@ function Badge({
 }
 
 function Header({
+  searching, noticeTarget, openNotice,
   onNavigate,
   query,
   setQuery,
@@ -171,6 +174,9 @@ function Header({
   menuOpen,
   setMenuOpen,
 }: {
+  searching: boolean;
+  noticeTarget: (notice: string) => number | undefined;
+  openNotice: (id: number) => void;
   onNavigate: (p: Page) => void;
   query: string;
   setQuery: (v: string) => void;
@@ -206,7 +212,7 @@ function Header({
           e.preventDefault();
           onNavigate("search");
         }}
-        className="mx-auto hidden w-full max-w-[620px] md:block"
+        hidden={searching} className={searching ? "hidden" : "mx-auto hidden w-full max-w-[620px] md:block"}
       >
         <div className="flex h-11 items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 transition focus-within:border-[var(--muted)]  ">
           <button type="submit" className="action-glyph" aria-label="Поиск" title="Поиск">
@@ -222,7 +228,7 @@ function Header({
         </div>
       </form>
       <div className="ml-auto flex w-auto items-center justify-end gap-1.5 lg:w-[300px]">
-        <Button onClick={() => onNavigate("upload")} className="hidden sm:inline-flex">
+        <Button onClick={() => onNavigate("upload")} className="header-upload hidden sm:inline-flex">
           <Upload size={17} />
           Загрузить
         </Button>
@@ -242,23 +248,27 @@ function Header({
         >
           <Sparkles size={20} aria-hidden="true" />
         </button>
-        <button aria-label="Сменить тему" onClick={toggleTheme} className="icon-btn">
+        <button aria-label="Сменить тему" onClick={toggleTheme} className="icon-btn header-secondary">
           {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
         </button>
         <div className="relative">
           <button
             aria-label="Уведомления"
             onClick={() => setNotificationsOpen(!notificationsOpen)}
-            className="icon-btn relative"
+            className="icon-btn relative header-secondary"
           >
             <Bell size={19} />
             <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--muted)] ring-2 ring-[var(--header)]" />
           </button>
           {notificationsOpen && (
-            <div className="notice-box">
+            <div className="notice-box"><button className="notice-close" aria-label="Закрыть уведомления" onClick={() => setNotificationsOpen(false)}><X size={16} /></button>
               <strong>Уведомления</strong>
               {notices.length ? (
-                notices.map((n, i) => <p key={i}>{n}</p>)
+                notices.map((n, i) => {
+                  const id = noticeTarget(n);
+                  const label = n.replace(/^video#\d+\|/, "");
+                  return id ? <button key={i} onClick={() => openNotice(id)}>{label} ↗</button> : <p key={i}>{label}</p>;
+                })
               ) : (
                 <p>Новых уведомлений нет</p>
               )}
@@ -279,12 +289,14 @@ function Header({
 }
 
 function Sidebar({
+  showNotices,
   page,
   onNavigate,
   open,
   close,
 }: {
   page: Page;
+  showNotices: () => void;
   onNavigate: (p: Page) => void;
   open: boolean;
   close: () => void;
@@ -324,6 +336,10 @@ function Sidebar({
         <nav className="space-y-1">{section(navLibrary)}</nav>
         <div className="my-3 border-t border-[var(--border)]" />
         <nav className="space-y-1">{section(navBottom)}</nav>
+        <nav className="mobile-extras" aria-label="Дополнительные действия">
+          {section([["ai", "ИИ-анализ", Sparkles], ["upload", "Загрузить видео", Upload]])}
+          <button className="sidebar-link" onClick={() => { close(); showNotices(); }}><Bell size={19} />Уведомления</button>
+        </nav>
       </aside>
     </>
   );
@@ -447,17 +463,19 @@ function PageTitle({
 }
 
 function HomePage({
-  videos,
+  videos, resume, continuing,
   openVideo,
   navigate,
 }: {
   videos: Clip[];
-  openVideo: (v: VideoItem) => void;
+  continuing: { clip: Clip; time: number }[];
+  resume?: { clip: Clip; time: number; duration: number };
+  openVideo: (v: VideoItem, time?: number) => void;
   navigate: (p: Page) => void;
 }) {
   const [category, setCategory] = useState("Все");
   const [slide, setSlide] = useState(0);
-  const hero = videos[slide % videos.length];
+  const hero = resume?.clip || videos[slide % videos.length];
   if (!hero) return <p>Публичных видео пока нет</p>;
   const cats = ["Все", ...new Set(videos.map((v) => v.category))];
   const shown = category === "Все" ? videos : videos.filter((v) => v.category === category);
@@ -466,22 +484,22 @@ function HomePage({
       <section className="editorial-feature">
         <div className="feature-copy">
           <div className="feature-kicker">
-            <span>Выбор редакции</span>
-            <span>
+            <span>{resume ? "Продолжить просмотр" : "Выбор редакции"}</span>
+            {!resume && <span>
               {String((slide % videos.length) + 1).padStart(2, "0")} /{" "}
               {String(videos.length).padStart(2, "0")}
-            </span>
+            </span>}
           </div>
           <h1>{hero.title}</h1>
           <p className="feature-credit">
             {hero.author} <span>/</span> {hero.category}
           </p>
           <div className="feature-actions">
-            <Button onClick={() => openVideo(hero)}>
+            <Button onClick={() => openVideo(hero, resume?.time)}>
               <Play size={14} fill="currentColor" />
-              Смотреть
+              {resume ? "Продолжить с " + clock(resume.time).padStart(5, "0") : "Смотреть"}
             </Button>
-            <div>
+            {!resume && <div>
               <button
                 className="hero-arrow"
                 aria-label="Предыдущий ролик"
@@ -496,18 +514,23 @@ function HomePage({
               >
                 <ChevronRight size={17} />
               </button>
-            </div>
+            </div>}
           </div>
         </div>
         <button
           className="feature-image"
-          onClick={() => openVideo(hero)}
+          onClick={() => openVideo(hero, resume?.time)}
           aria-label={"Смотреть: " + hero.title}
         >
           <img src={hero.image} alt="" />
           <DurationBadge video={hero} />
         </button>
+        {resume && <progress className="resume-progress" aria-label="Просмотрено" value={resume.time} max={resume.duration} />}
       </section>
+      {continuing.length > 0 && <section className="continue-row"><h2>Продолжить просмотр</h2><div>
+        {continuing.map(({clip, time}) => <button key={clip.id} onClick={() => openVideo(clip,time)}>
+          <img src={clip.image} alt="" /><span>{clip.title}<small>С {clock(time)}</small></span>
+        </button>)}</div></section>}
       <div className="category-strip scrollbar-hide mb-8 flex gap-2 overflow-x-auto pb-1">
         {cats.map((c) => (
           <button
@@ -644,11 +667,18 @@ function Media({
   start,
   onProgress,
   ready,
+  collections, saveMoment, openCollection, onEnded, autoPlay, children,
 }: {
   clip: Clip;
   start: number;
   onProgress: (time: number, duration: number) => void;
   ready: boolean;
+  children: (bookmark: import("react").ReactNode) => import("react").ReactNode;
+  collections: { id: string; name: string }[];
+  saveMoment?: (collection: string, time: number, title: string) => { id: string; name: string };
+  openCollection: (id: string) => void;
+  onEnded: () => void;
+  autoPlay: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const src = clip.source || "./mediary-demo.mp4";
@@ -657,9 +687,36 @@ function Media({
   const [quality, setQuality] = useState("original");
   const resume = useRef(start);
   const [lang, setLang] = useState("-1");
+  const [filter, setFilter] = useState("");
+  const transcript = useRef<HTMLDivElement>(null);
+  const [following, setFollowing] = useState(true);
+  const [position, setPosition] = useState(start);
+  const [mark, setMark] = useState<number | null>(null);
+  const [confirmation, setConfirmation] = useState<{ id: string; name: string; time: number } | null>(null);
+  const [expanded, setExpanded] = useState(() => window.matchMedia("(min-width: 900px)").matches);
+  const language = lang === "1" ? 1 : 0;
+  const lines = (clip.captions || phrases.map((p, i) => ({ text: p[language], time: i * 3, end: (i + 1) * 3 })))
+    .filter((line) => line.text.toLowerCase().includes(filter.trim().toLowerCase()));
+  useEffect(() => {
+    const list = transcript.current;
+    const active = list?.querySelector<HTMLButtonElement>('[aria-current="time"]');
+    if (!list || !active || !expanded || filter || !following) return;
+    const delta = active.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if (delta < 0 || delta + active.offsetHeight > list.clientHeight) list.scrollTop += delta;
+  }, [position, following, expanded, filter]);
   useEffect(() => {
     const v = ref.current;
     if (!v || !ready) return;
+    if (clip.captions?.length) {
+      const element = document.createElement("track");
+      element.kind = "captions";
+      element.label = "Авторские субтитры";
+      const url = URL.createObjectURL(new Blob([writeVtt(clip.captions)], { type: "text/vtt" }));
+      element.src = url;
+      v.append(element);
+      element.track.mode = lang === "0" ? "showing" : "disabled";
+      return () => { element.remove(); URL.revokeObjectURL(url); };
+    }
     const tracks = [0, 1].map((i) => {
       const t = document.createElement("track");
       t.kind = "subtitles";
@@ -677,8 +734,10 @@ function Media({
       });
   }, [lang, ready, src]);
   return (
-    <>
-      <video
+    <div className={ready ? "playback playback-split" : "playback"}>
+      <div className="playback-main"><video
+        autoPlay={autoPlay}
+        onEnded={onEnded}
         poster={clip.image}
         ref={ref}
         controls
@@ -696,9 +755,12 @@ function Media({
         }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
+          setPosition(v.currentTime);
           if (Number.isFinite(v.duration)) onProgress(v.currentTime, v.duration);
         }}
       />
+      {children(saveMoment && <button className="bookmark-action" onClick={() => setMark(Math.floor(ref.current?.currentTime || 0))}>Закладка <time className="media-time">{clock(position)}</time></button>)}
+
       {clip.qualityAvailable && (
         <label>
           Качество{" "}
@@ -732,31 +794,57 @@ function Media({
         </section>
       )}
       {error && <p role="alert">{error}</p>}
+      {saveMoment && mark !== null && <div className="moment-control">
+        
+        {mark !== null && <form key={mark} onSubmit={(e) => {
+          e.preventDefault();
+          const fields = new FormData(e.currentTarget);
+          const title = String(fields.get("name")).trim();
+          if (!title) return;
+          const target = saveMoment(String(fields.get("collection")), mark, title);
+          setConfirmation({ ...target, time: mark });
+          setMark(null);
+        }}>
+          <label>Момент · {clock(mark)}<input autoFocus name="name" required maxLength={120} defaultValue={clip.title} /></label>
+          <label>Коллекция<select name="collection">
+            {collections.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            {!collections.length && <option value="">Создать коллекцию «Моменты»</option>}
+          </select></label>
+          <div className="tools"><button type="submit" className="primary">Сохранить</button>
+          <button type="button" onClick={() => setMark(null)}>Отмена</button></div>
+        </form>}
+      </div>}
+      {confirmation && <div className="moment-confirmation" role="status">
+        <span>{clock(confirmation.time)} сохранено в «{confirmation.name}»</span>
+        <button onClick={() => openCollection(confirmation.id)}>Открыть коллекцию</button>
+      </div>}
+      </div>
       {ready && (
-        <details open>
-          <summary>Демонстрационные субтитры и расшифровка</summary>
+        <details className="caption-panel" open={expanded} onToggle={(e) => setExpanded(e.currentTarget.open)}>
+          <summary>{clip.captions ? "Субтитры и расшифровка" : "Демонстрационные субтитры и расшифровка"}</summary>
           <select
             aria-label="Язык субтитров"
             value={lang}
             onChange={(e) => setLang(e.target.value)}
           >
             <option value="-1">Субтитры выключены</option>
-            <option value="0">Русский</option>
-            <option value="1">English</option>
+            <option value="0">{clip.captions ? "Авторские субтитры" : "Русский"}</option>
+            {!clip.captions && <option value="1">English</option>}
           </select>
-          {phrases.map((p, i) => (
-            <button
-              key={i}
-              onClick={() => {
-                if (ref.current) ref.current.currentTime = i * 3;
-              }}
-            >
-              {clock(i * 3)} · {p[lang === "1" ? 1 : 0]}
-            </button>
-          ))}
+          <input type="search" aria-label="Найти в расшифровке" placeholder="Найти в расшифровке" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          {!following && !filter && <button onClick={() => setFollowing(true)}>К текущей фразе</button>}
+          <div className="transcript-lines" ref={transcript} onWheel={() => setFollowing(false)} onPointerDown={() => setFollowing(false)} onKeyDown={() => setFollowing(false)}>
+            {lines.map((line, index) => (
+              <button key={index} aria-current={position >= line.time && position < line.end ? "time" : undefined}
+                onClick={() => { if (ref.current) ref.current.currentTime = line.time; }}>
+                <time className="media-time">{clock(line.time)}</time> {line.text}
+              </button>
+            ))}
+            {!lines.length && <p>В расшифровке нет такой фразы.</p>}
+          </div>
         </details>
       )}
-    </>
+    </div>
   );
 }
 export default function App({ state }: { state: ServerState }) {
@@ -775,6 +863,9 @@ export default function App({ state }: { state: ServerState }) {
       localStorage.getItem("mediary.cards") === "compact" ? "compact" : "normal",
     ),
     [query, setQuery] = useState(""),
+    [scope, setScope] = useState("public"),
+    [recipients, setRecipients] = useState<string[]>([]),
+    [queue, setQueue] = useState<number[] | null>(null),
     [menu, setMenu] = useState(false),
     [bell, setBell] = useState(false);
   const [id, setId] = useState(Number(new URLSearchParams(location.search).get("video")) || 1),
@@ -821,25 +912,35 @@ export default function App({ state }: { state: ServerState }) {
     const t = setTimeout(() => setMsg(""), 3500);
     return () => clearTimeout(t);
   }, [msg]);
+  const [welcome, setWelcome] = useState(() => sessionStorage.getItem("mediary.choose-interests") === "yes");
+  const finishWelcome = () => { sessionStorage.removeItem("mediary.choose-interests"); setWelcome(false); };
+  const privatePages: Page[] = ["upload","library","collections","playlists","subscriptions","history","analytics"];
+  const [newGroupVideo, setNewGroupVideo] = useState<number | null>(null);
+  const [recipientPreview, setRecipientPreview] = useState({ title: "", category: "" });
+  const [reorder, setReorder] = useState(false);
+  const [authorFilter, setAuthorFilter] = useState("");
+  const [saveOptions, setSaveOptions] = useState(false);
   const navigate = (p: Page) => {
-    if (p !== "player") window.history.replaceState(null, "", location.pathname);
-    if (
-      user === "guest" &&
-      [
-        "upload",
-        "library",
-        "collections",
-        "playlists",
-        "subscriptions",
-        "history",
-        "analytics",
-      ].includes(p)
-    )
+    history.replaceState({ ...history.state, scroll: window.scrollY }, "");
+    history.pushState({ route: { ...snapshot, page: p }, scroll: 0 }, "", location.pathname + "?page=" + p);
+    if (page === "profile" && user === "guest" && p !== "profile") {
+      sessionStorage.removeItem("mediary.after-login"); sessionStorage.removeItem("mediary.save-on-login");
+    }
+    setReorder(false);
+    setAuthorFilter("");
+    setSaveOptions(false);
+    if (user === "guest" && privatePages.includes(p)) {
+      sessionStorage.setItem("mediary.after-login", JSON.stringify({ ...snapshot, page: p }));
       p = "profile";
+    } else if (p === "profile" && page === "player" && user === "guest") {
+      sessionStorage.setItem("mediary.after-login", JSON.stringify({ ...snapshot, start: document.querySelector("video")?.currentTime || start }));
+    }
     setPage(p);
     setStep(1);
     setSavedTab(false);
     setPrivacy("Приватное");
+    setRecipients([]);
+    setQueue(null);
     setMenu(false);
     setBell(false);
     setGroup("");
@@ -857,12 +958,13 @@ export default function App({ state }: { state: ServerState }) {
   const clip = visible.find((v) => v.id === id);
   const own = visible.filter((v) => v.owner === user);
   const groups = m.groups.filter((g) => g.owner === user);
+  const recipientsList = m.accounts.filter((a) => a.id !== user);
   const folders = m.folders[user] || [];
-  const open = (v: VideoItem, time = 0) => {
-    window.history.replaceState(null, "", "?video=" + v.id);
+  const open = (v: VideoItem, time = 0, remaining: number[] | null = null) => {
     setId(v.id);
     setStart(time);
     navigate("player");
+    setQueue(remaining);
     setM((s) => ({
       ...s,
       visits: [...s.visits, { id: v.id, user, time, duration: 0, date: Date.now() }],
@@ -888,7 +990,7 @@ export default function App({ state }: { state: ServerState }) {
         if (g) {
           updateGroup({ ...g, items: [...new Set([...g.items, v.id])] });
           setMsg("Сохранено в «" + g.name + "»");
-        } else navigate("collections");
+        } else { setNewGroupVideo(v.id); setCreateKind("collections"); }
       }}
     >
       <option value="" disabled>
@@ -899,7 +1001,7 @@ export default function App({ state }: { state: ServerState }) {
           {g.name}
         </option>
       ))}
-      <option value="+">Создать подборку…</option>
+      <option value="+">Создать коллекцию…</option>
     </select>
   );
   const savedIds = new Set(
@@ -929,7 +1031,7 @@ export default function App({ state }: { state: ServerState }) {
       <p className="empty">Здесь пока нет видео</p>
     );
   const authForm = (
-    <form
+    <form className="auth-panel"
       key={auth}
       onSubmit={async (e) => {
         e.preventDefault();
@@ -947,7 +1049,16 @@ export default function App({ state }: { state: ServerState }) {
               interests: f.getAll("interests"),
             }),
           });
-          if (res.ok) location.reload();
+          if (res.ok) {
+            if (auth === "register") sessionStorage.setItem("mediary.choose-interests","yes");
+            const pending = sessionStorage.getItem("mediary.after-login");
+            if (pending) {
+              const route = JSON.parse(pending);
+              history.replaceState({ route }, "", "?page=" + route.page + (route.page === "player" ? "&video=" + route.id : ""));
+              sessionStorage.removeItem("mediary.after-login");
+            }
+            location.reload();
+          }
           else
             setMsg(
               res.status === 409 ? "Эта почта уже зарегистрирована" : "Проверьте данные для входа",
@@ -964,7 +1075,7 @@ export default function App({ state }: { state: ServerState }) {
           <input name="name" required />
         </label>
       )}
-      {auth === "register" && <InterestFields />}
+
       <label>
         Почта
         <input name="email" type="email" required />
@@ -1065,14 +1176,27 @@ export default function App({ state }: { state: ServerState }) {
         }
         setDetailError("");
         if (!edit && step < 3) {
+          const draft = new FormData(e.currentTarget);
+          setRecipientPreview({ title: String(draft.get("title") || ""), category: String(draft.get("category") || "") });
           setStep(step + 1);
           return;
         }
         const f = new FormData(e.currentTarget);
         const title = String(f.get("title")).trim();
         if (!title || (!file && !edit)) return;
+        let captions = edit?.captions;
+        const captionFile = f.get("captionFile");
         setBusy(true);
         try {
+          if (captionFile instanceof File && captionFile.size) {
+            try {
+              captions = readCaptions(await captionFile.text());
+            } catch (err) {
+              setDetailError((err as Error).message);
+              setStep(1);
+              return;
+            }
+          }
           let key = edit?.id;
           if (file) {
             const data = new FormData();
@@ -1090,6 +1214,7 @@ export default function App({ state }: { state: ServerState }) {
               image: frame,
               views: "0 просмотров",
               date: "Сегодня",
+              publishedAt: Date.now(),
               duration: "Видео",
               folder: "",
               local: false,
@@ -1100,6 +1225,7 @@ export default function App({ state }: { state: ServerState }) {
             coverMode: custom ? "custom" : "auto",
             seconds,
             chapters,
+            captions,
             duration: seconds ? clock(seconds) : edit?.duration || "Видео",
             category: String(f.get("category")),
             tags: String(f.get("tags"))
@@ -1215,6 +1341,10 @@ export default function App({ state }: { state: ServerState }) {
         )}
         {detailError && <p role="alert">{detailError}</p>}
       </div>
+      <label hidden={!edit && step !== 1}>Файл субтитров (по желанию)
+        <input type="file" name="captionFile" accept=".vtt,.srt" />
+        <small>{edit?.captions ? "Можно заменить текущие субтитры." : "VTT или SRT для плеера и поиска по фразам."}</small>
+      </label>
       <div hidden={!edit && step !== 2}>
         <label>
           Видимость
@@ -1225,24 +1355,13 @@ export default function App({ state }: { state: ServerState }) {
           </select>
         </label>
         {privacy === "По приглашению" && (
-          <label>
-            Кто может смотреть
-            <select multiple name="invites" defaultValue={edit?.invites}>
-              {m.accounts
-                .filter((a) => a.id !== user)
-                .map((a) => (
-                  <option value={a.id} key={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-            </select>
-          </label>
+          <Recipients accounts={recipientsList} ids={recipients} change={setRecipients} />
         )}
       </div>
       {!edit && step === 3 && (
-        <p>
-          {file?.name} · {privacy}
-        </p>
+        <div className="upload-review"><img src={custom || frame} alt="Обложка публикации" /><div><strong>{recipientPreview.title}</strong>
+          <small>{recipientPreview.category}</small><span>{privacy === "Публичное" ? "Увидят все пользователи" : privacy === "Приватное" ? "Увидите только вы" :
+            "Доступ для: " + (recipientsList.filter((a) => recipients.includes(a.id)).map((a) => a.name).join(", ") || "только вы")}</span></div></div>
       )}
       {!edit && step > 1 && (
         <button type="button" onClick={() => setStep(step - 1)}>
@@ -1275,18 +1394,22 @@ export default function App({ state }: { state: ServerState }) {
     );
     return () => clearTimeout(t);
   }, [m.jobs]);
-  const matches = visible.filter(
+  const libraryIds = new Set([...savedIds, ...own.map((v) => v.id),
+    ...groups.flatMap((g) => [...g.items, ...(g.moments || []).map((m) => m.video)])]);
+  const catalog = visible.filter((v) => scope === "public" ? v.privacy === "Публичное" : libraryIds.has(v.id));
+  const matches = catalog.filter(
     (v) =>
-      v.privacy === "Публичное" &&
       (category === "" || v.category === category) &&
       (!tag || v.tags.includes(tag)),
   );
   const q = query.trim().toLowerCase();
-  const hasTranscript = (v: Clip) => [91, 92].includes(v.id) || m.jobs[v.id] === "Готово";
+  const hasTranscript = (v: Clip) => !!v.captions?.length || [91, 92].includes(v.id) || m.jobs[v.id] === "Готово";
   const visits = m.visits.filter((h) => h.user === user);
   const recent = [...new Map(visits.map((h) => [h.id, h])).values()].sort(
     (a, b) => b.date - a.date,
   );
+  const unfinished = recent.find((h) => h.time >= 1 && h.time < h.duration - 0.5 && visible.some((v) => v.id === h.id));
+  const resumeClip = unfinished && visible.find((v) => v.id === unfinished.id);
   const recommended = rankVideos(
     visible.filter((v) => v.privacy === "Публичное" && !m.dislikes.includes(user + ":" + v.id)),
     recent.slice(0, 40).flatMap((h) => visible.filter((v) => v.id === h.id)),
@@ -1326,13 +1449,66 @@ export default function App({ state }: { state: ServerState }) {
         })
         .catch(() => setMsg("Подборка недоступна"));
   }, []);
+  const snapshot = { page, id, start, group, folder, query, scope, category, tag, savedTab, list, channel, channelTab, analysisId, authorFilter };
+  const restoring = useRef(false);
+  const currentUser = useRef(user);
+  currentUser.current = user;
+  const applyRoute = (route: typeof snapshot, y: number) => {
+    setQueue(null); setEdit(null); setFile(null); setStep(1);
+    setPage(route.page); setId(route.id); setStart(route.start); setGroup(route.group);
+    setFolder(route.folder); setQuery(route.query); setScope(route.scope);
+    setCategory(route.category); setTag(route.tag); setSavedTab(route.savedTab); setList(route.list);
+    setChannel(route.channel); setChannelTab(route.channelTab); setAnalysisId(route.analysisId);
+    setAuthorFilter(route.authorFilter); setCreateKind(null); setRemove(null); setNewGroupVideo(null); setPickVideo(false); setMenu(false); setBell(false); setSaveOptions(false); setReorder(false);
+    requestAnimationFrame(() => window.scrollTo(0, y));
+  };
+  useEffect(() => {
+    const restore = () => {
+      const params = new URLSearchParams(location.search);
+      const route: typeof snapshot = history.state?.route || { ...snapshot, page: params.has("video") ? "player" : params.get("page") || "home", id: Number(params.get("video")) || snapshot.id };
+      if (currentUser.current === "guest" && privatePages.includes(route.page)) {
+        sessionStorage.setItem("mediary.after-login", JSON.stringify(route));
+        route.page = "profile";
+      }
+      history.replaceState({ ...history.state, route }, "");
+      restoring.current = true;
+      applyRoute(route, history.state?.scroll || 0);
+    };
+    const previous = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    restore();
+    window.addEventListener("popstate", restore);
+    return () => { window.removeEventListener("popstate", restore); window.history.scrollRestoration = previous; };
+  }, []);
+  useEffect(() => {
+    if (restoring.current) { restoring.current = false; return; }
+    const url = new URL(location.href);
+    url.searchParams.set("page", page);
+    if (page === "player") url.searchParams.set("video", String(id)); else url.searchParams.delete("video");
+    history.replaceState({ ...history.state, route: snapshot }, "", url);
+  }, [page, id, start, group, folder, query, scope, category, tag, savedTab, list, channel, channelTab, analysisId, authorFilter]);
+  useEffect(() => {
+    const pending = sessionStorage.getItem("mediary.save-on-login");
+    if (!pending || user === "guest") return;
+    sessionStorage.removeItem("mediary.save-on-login");
+    if (!visible.some(v => v.id === Number(pending))) return;
+    const key = user + ":" + pending;
+    setM(s => s.saved.includes(key) ? s : { ...s, saved: [...s.saved, key] });
+    setSaveOptions(true);
+  }, [user]);
   const activeGroup = groups.find((g) => g.id === group);
   let body;
-  if (shared && page === "home")
+  if (shared && page === "home" && new URLSearchParams(location.search).get("group") === shared.id)
     body = (
       <>
         <PageTitle title={shared.name} subtitle={shared.description} />
-        {grid(shared.items.flatMap((i) => visible.filter((v) => v.id === i)))}
+        {shared.items.length > 0 && grid(shared.items.flatMap((i) => visible.filter((v) => v.id === i)))}
+        {shared.moments?.map(moment => {
+          const video = visible.find(v => v.id === moment.video);
+          return video && <button className="cue-hit" key={moment.key} onClick={() => open(video,moment.time)}>
+            <time className="media-time">{clock(moment.time)}</time> {moment.name} · {video.title}
+          </button>;
+        })}
         <button
           onClick={() => {
             setShared(null);
@@ -1344,11 +1520,14 @@ export default function App({ state }: { state: ServerState }) {
       </>
     );
   else if (page === "home")
-    body = <HomePage videos={recommended} openVideo={open} navigate={navigate} />;
+    body = <HomePage continuing={recent.flatMap(h => {
+      const video = visible.find(v => v.id === h.id);
+      return video && h.id !== unfinished?.id && h.time >= 1 && h.time < h.duration - 0.5 ? [{ clip: video, time: h.time }] : [];
+    }).slice(0, 5)} resume={unfinished && resumeClip ? { ...unfinished, clip: resumeClip } : undefined} videos={recommended} openVideo={open} navigate={navigate} />;
   else if (page === "channel")
     body = (
       <section className="channel-page">
-        <div className="channel-banner">
+        <div className={brand.banner ? "channel-banner" : "channel-banner no-banner"}>
           {brand.banner && <img src={brand.banner} alt="Обложка канала" />}
         </div>
         <div className="channel-heading">
@@ -1366,6 +1545,7 @@ export default function App({ state }: { state: ServerState }) {
             </button>
           )}
         </div>
+        {isOwner && <button onClick={() => navigate("analytics")}>Открыть студию автора</button>}
         {isOwner && customizing && (
           <div className="channel-settings">
             {(["avatar", "banner"] as const).map((key) => (
@@ -1517,7 +1697,7 @@ export default function App({ state }: { state: ServerState }) {
                     checked={cardSize === value}
                     onChange={() => setCardSize(value)}
                   />
-                  {label}
+                  {label}<span className={"density-example " + value} aria-hidden="true">{[1,2,3,4,5,6].map(n => <i key={n} />)}</span>
                 </label>
               ))}
             </div>
@@ -1531,7 +1711,7 @@ export default function App({ state }: { state: ServerState }) {
         <PageTitle
           title={name}
           subtitle="Личный профиль"
-          actions={user !== "guest" && <button onClick={() => showChannel(user)}>Мой канал</button>}
+          actions={user !== "guest" && <button onClick={() => showChannel(user)}>Посмотреть мой канал</button>}
         />
         {account ? (
           <form
@@ -1653,12 +1833,18 @@ export default function App({ state }: { state: ServerState }) {
                     onOpen={() => open(v)}
                   />
 
+                  <div className="publication-state">
+                    <span>{v.privacy}</span>{m.jobs[v.id] === "Ошибка" && <strong>Ошибка обработки</strong>}
+                  </div>
                   <CardTools>
+                    <small><span>{v.qualityAvailable ? "Оригинал и 480p" : "Оригинал"}</span>
+                    <span>{v.captions ? "Субтитры" : "Демосубтитры"} · {hasTranscript(v) ? "готовы" : m.jobs[v.id] || "ожидают запуска"}</span></small>
                     <button
                       onClick={() => {
                         navigate("upload");
                         setEdit(v);
                         setPrivacy(v.privacy || "Приватное");
+                        setRecipients(v.invites || []);
                       }}
                     >
                       Изменить
@@ -1703,6 +1889,23 @@ export default function App({ state }: { state: ServerState }) {
               clip={clip}
               start={start}
               ready={hasTranscript(clip)}
+              collections={groups.filter((g) => g.kind === "collections")}
+              autoPlay={queue !== null}
+              onEnded={() => {
+                if (!queue) return;
+                const next = queue.map((video) => visible.find((v) => v.id === video)).find((v) => !!v);
+                if (next) open(next, 0, queue.slice(queue.indexOf(next.id) + 1));
+              }}
+              openCollection={(id) => { navigate("collections"); setGroup(id); }}
+              saveMoment={user === "guest" ? undefined : (collection, time, title) => {
+                const moment = { key: crypto.randomUUID(), video: clip.id, time, name: title };
+                const g = groups.find((g) => g.id === collection);
+                const target = { id: g?.id || crypto.randomUUID(), name: g?.name || "Моменты" };
+                if (g) updateGroup({ ...g, moments: [...(g.moments || []), moment] });
+                else setM((s) => ({ ...s, groups: [...s.groups, { id: target.id, owner: user, kind: "collections",
+                  visibility: "Приватный", name: "Моменты", items: [], moments: [moment] }] }));
+                return target;
+              }}
               onProgress={(time, duration) =>
                 setM((s) => {
                   const h = s.visits[s.visits.length - 1];
@@ -1716,15 +1919,16 @@ export default function App({ state }: { state: ServerState }) {
                   return { ...s, visits: [...s.visits.slice(0, -1), { ...h, time, duration }] };
                 })
               }
-            />
+            >
+            {bookmark => <>
             <PageTitle title={clip.title} subtitle={clip.category} />
             <button className="channel-link" onClick={() => showChannel(clip.owner)}>
-              {m.branding[clip.owner]?.avatar && (
+              {m.branding[clip.owner]?.avatar ? (
                 <img className="post-avatar" src={m.branding[clip.owner].avatar} alt="" />
-              )}
-              Канал · {clip.owner === demo ? "Демоавтор" : clip.author}
+              ) : <span aria-hidden="true" className="author-initial">{(clip.owner === demo ? "Демоавтор" : clip.author).slice(0,1)}</span>}
+              {clip.owner === demo ? "Демоавтор" : clip.author}
             </button>
-            <div className="tools">
+            <div className="tools watch-actions"><div className="reaction-pair">
               {(["likes", "dislikes"] as const).map((key) => (
                 <button
                   key={key}
@@ -1742,36 +1946,32 @@ export default function App({ state }: { state: ServerState }) {
                   {m[key].filter((x) => x.endsWith(":" + id)).length}
                 </button>
               ))}
+              </div>
               <button
                 aria-pressed={savedIds.has(id)}
-                onClick={() => toggle("saved", user + ":" + id)}
+                onClick={() => {
+                  if (user === "guest") {
+                    sessionStorage.setItem("mediary.save-on-login", String(id));
+                    navigate("profile"); return;
+                  }
+                  if (!savedIds.has(id)) toggle("saved", user + ":" + id);
+                  setSaveOptions(!saveOptions);
+                }}
               >
                 {savedIds.has(id) ? "В сохранённых ✓" : "Сохранить видео"}
               </button>
+              {bookmark}
               {clip.owner !== user && (
                 <button onClick={() => toggle("follows", user + ":" + clip.owner)}>
                   {m.follows.includes(user + ":" + clip.owner) ? "Отписаться" : "Подписаться"}
                 </button>
               )}
-              {groupsSelect(clip)}
+              {saveOptions && user !== "guest" && <div className="tools">{groupsSelect(clip)}
+                {savedIds.has(id) && <button onClick={() => { toggle("saved", user + ":" + id); setSaveOptions(false); }}>Убрать из сохранённых</button>}</div>}
             </div>
+            </>}
+            </Media>
             <h2>Комментарии</h2>
-            {m.comments
-              .filter((c) => c.id === id)
-              .map((c, i) => (
-                <p key={i}>
-                  <b>{m.accounts.find((a) => a.id === c.authorId)?.name || c.user}</b> · {c.text}{" "}
-                  {c.authorId === user && (
-                    <button
-                      onClick={() =>
-                        setM((s) => ({ ...s, comments: s.comments.filter((n) => n.key !== c.key) }))
-                      }
-                    >
-                      Удалить
-                    </button>
-                  )}
-                </p>
-              ))}
             <form
               className="inline"
               onSubmit={(e) => {
@@ -1795,6 +1995,23 @@ export default function App({ state }: { state: ServerState }) {
               <input name="text" required placeholder="Ваш комментарий" />
               <button>Отправить</button>
             </form>
+            {m.comments
+              .filter((c) => c.id === id)
+              .map((c, i) => (
+                <p key={i}>
+                  <b>{m.accounts.find((a) => a.id === c.authorId)?.name || c.user}</b> · {c.text}{" "}
+                  {c.authorId === user && (
+                    <button
+                      onClick={() =>
+                        setM((s) => ({ ...s, comments: s.comments.filter((n) => n.key !== c.key) }))
+                      }
+                    >
+                      Удалить
+                    </button>
+                  )}
+                </p>
+              ))}
+
           </section>
           <aside className="watch-related">
             <h2>Рекомендуем вам</h2>
@@ -1835,11 +2052,11 @@ export default function App({ state }: { state: ServerState }) {
         />
         {activeGroup ? (
           <>
-            <button onClick={() => setGroup("")}>← Назад</button>
+            <button onClick={() => navigate(page)}>Все {page === "collections" ? "коллекции" : "плейлисты"}</button>
             {activeGroup.visibility !== "Приватный" && (
               <a href={"?group=" + activeGroup.id}>Ссылка на подборку</a>
             )}
-            {!activeGroup.items.length && !pickVideo ? (
+            {!activeGroup.items.length && !activeGroup.moments?.length && !pickVideo ? (
               <EmptyShelf
                 kind={page}
                 title="Здесь пока нет видео"
@@ -1869,15 +2086,28 @@ export default function App({ state }: { state: ServerState }) {
                   ))}
               </select>
             )}
+            {activeGroup.items.some((id) => visible.some((v) => v.id === id)) && <button onClick={() => {
+              const items = activeGroup.items.flatMap((id) => visible.filter((v) => v.id === id));
+              if (items.length) open(items[0], 0, items.slice(1).map((v) => v.id));
+            }} className="primary">Воспроизвести всё</button>}
+            {activeGroup.moments?.map((moment) => {
+              const video = visible.find((v) => v.id === moment.video);
+              return video && <div className="row" key={moment.key}>
+                <button onClick={() => open(video, moment.time)}><img className="group-thumb" src={video.image} alt="" /> <time className="media-time">{clock(moment.time)}</time> {moment.name}</button>
+                <small>{video.title}</small>
+                <button onClick={() => updateGroup({ ...activeGroup, moments: activeGroup.moments?.filter((m) => m.key !== moment.key) })}>Убрать момент</button>
+              </div>;
+            })}
+            {activeGroup.items.length > 1 && <button aria-pressed={reorder} onClick={() => setReorder(!reorder)}>{reorder ? "Готово" : "Изменить порядок"}</button>}
             {activeGroup.items.map((id, i) => {
               const v = visible.find((v) => v.id === id);
               if (!v) return null;
               return (
                 <div className="row" key={id}>
                   <button onClick={() => open(v)}>
-                    {i + 1}. {v.title}
+                    <img className="group-thumb" src={v.image} alt="" /> {i + 1}. {v.title} · {v.duration}
                   </button>
-                  <button
+                  {reorder && <button
                     disabled={!i}
                     onClick={() => {
                       const a = [...activeGroup.items];
@@ -1886,7 +2116,7 @@ export default function App({ state }: { state: ServerState }) {
                     }}
                   >
                     Выше
-                  </button>
+                  </button>}
                   <button
                     onClick={() =>
                       updateGroup({
@@ -1920,13 +2150,15 @@ export default function App({ state }: { state: ServerState }) {
               .filter((g) => g.kind === page)
               .map((g) => (
                 <button
-                  key={g.id}
+                  className="group-tile" key={g.id}
                   onClick={() => {
-                    setPickVideo(false);
+                    navigate(page);
                     setGroup(g.id);
                   }}
                 >
-                  {g.name} · {g.items.length} видео
+                  {(() => { const cover = [...g.items, ...(g.moments || []).map(m => m.video)].map(id => visible.find(v => v.id === id)).find(Boolean);
+                    return cover && <img className="group-cover" src={cover.image} alt="" />; })()}
+                  <strong>{g.name}</strong><small>{g.items.length} видео · {g.moments?.length || 0} {new Intl.PluralRules("ru").select(g.moments?.length || 0) === "one" ? "момент" : new Intl.PluralRules("ru").select(g.moments?.length || 0) === "few" ? "момента" : "моментов"}</small>
                 </button>
               ))}
           </>
@@ -1934,28 +2166,41 @@ export default function App({ state }: { state: ServerState }) {
       </>
     );
   else if (page === "search") {
+    function matchingCues(v: Clip) {
+      if (!q || !hasTranscript(v)) return [];
+      if (v.captions) return v.captions.filter((cue) => cue.text.toLowerCase().includes(q));
+      return phrases.flatMap((pair, i) => {
+        const text = pair.find((line) => line.toLowerCase().includes(q));
+        return text ? [{ time: i * 3, text }] : [];
+      });
+    }
     const results = matches.filter(
       (v) =>
         [v.title, v.author, v.category, ...v.tags].join(" ").toLowerCase().includes(q) ||
-        (hasTranscript(v) && phrases.some((p) => p.join(" ").toLowerCase().includes(q))),
+        matchingCues(v).length > 0,
     );
     body = (
       <>
         <PageTitle title="Поиск" />
-        <div className="tools">
-          <input
+          <input type="search" aria-label="Видео, автор или фраза" className="catalog-query"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Видео, автор или фраза"
           />
+        <div className="tools" aria-label="Область поиска">
+          {[["public", "Публичные видео"], ["library", "Моя видеотека"]].map(([value, label]) =>
+            <button key={value} aria-pressed={scope === value} onClick={() => { setScope(value); setCategory(""); setTag(""); }}>{label}</button>)}
+        </div>
+        <div className="tools">
+
           {[
             [
               category,
               setCategory,
-              [...new Set(matches.concat(visible).map((v) => v.category))],
+              [...new Set(catalog.map((v) => v.category))],
               "Все категории",
             ],
-            [tag, setTag, [...new Set(visible.flatMap((v) => v.tags))], "Все теги"],
+            [tag, setTag, [...new Set(catalog.flatMap((v) => v.tags))], "Все теги"],
           ].map((row, i) => {
             const [value, set, options, label] = row as [
               string,
@@ -1983,16 +2228,12 @@ export default function App({ state }: { state: ServerState }) {
             {results.map((v) => (
               <div key={v.id}>
                 <VideoCard video={v} onOpen={() => open(v)} />
-                {q &&
-                  hasTranscript(v) &&
-                  phrases.map(
-                    (p, i) =>
-                      p.join(" ").toLowerCase().includes(q) && (
-                        <button key={i} onClick={() => open(v, i * 3)}>
-                          {clock(i * 3)} · {p[0]}
-                        </button>
-                      ),
-                  )}
+                {matchingCues(v).map((cue, index) => <button className="cue-hit" key={index} onClick={() => open(v, cue.time)}>
+                  <time className="media-time">{clock(cue.time)}</time> <Highlight text={cue.text} query={q} />
+                </button>)}
+                {q && <small>{[[v.title, "Название"], [v.author, "Автор"], [v.category, "Категория"], ...v.tags.map((tag) => [tag, "Тег"])]
+                  .filter(([value]) => value.toLowerCase().includes(q)).map(([, label]) => label).filter((label, i, all) => all.indexOf(label) === i).join(" · ")}</small>}
+
               </div>
             ))}
           </div>
@@ -2034,19 +2275,19 @@ export default function App({ state }: { state: ServerState }) {
               jobs: { ...s.jobs, [analysisId]: state },
               notices: {
                 ...s.notices,
-                [user]: ["Анализ: " + target?.title, ...(s.notices[user] || [])],
+                [user]: ["video#" + analysisId + "|Анализ: " + target?.title, ...(s.notices[user] || [])],
               },
             }));
           }}
         >
           {job === "Ошибка" ? "Повторить попытку" : "Запустить обработку"}
         </button>
-        {job === "Обрабатывается" && (
+        {job === "Обрабатывается" && (<details><summary>Режим демонстрации</summary>
           <button
             onClick={() => setM((s) => ({ ...s, jobs: { ...s.jobs, [analysisId]: "Ошибка" } }))}
           >
             Смоделировать ошибку
-          </button>
+          </button></details>
         )}
         {job === "Готово" && target && (
           <>
@@ -2057,6 +2298,7 @@ export default function App({ state }: { state: ServerState }) {
                 </button>
               ))}
             </div>
+            <button className="primary" onClick={() => open(target)}>Открыть в плеере</button>
             <h2>{aiTab}</h2>
             {aiTab === "Содержание" ? (
               <p>
@@ -2098,11 +2340,12 @@ export default function App({ state }: { state: ServerState }) {
         {!recent.some((h) => visible.some((v) => v.id === h.id)) && (
           <p>Вы пока не смотрели доступные видео</p>
         )}
-        {recent.map((h) => {
+        {recent.filter(h => visible.some(v => v.id === h.id)).map((h, index, entries) => {
           const video = visible.find((v) => v.id === h.id);
           if (!video) return null;
           return (
-            <button className="history-entry" key={h.id} onClick={() => open(video, h.time)}>
+            <div key={h.id}>{(!index || dayLabel(h.date) !== dayLabel(entries[index-1].date)) && <h2>{dayLabel(h.date)}</h2>}
+            <button className="history-entry" onClick={() => open(video, h.duration && h.time >= h.duration - 0.5 ? 0 : h.time)}>
               <span className="history-cover">
                 <img src={video.image} alt="" loading="lazy" />
                 <DurationBadge video={video} />
@@ -2113,28 +2356,43 @@ export default function App({ state }: { state: ServerState }) {
               <span className="history-caption">
                 <strong>{video.title}</strong>
                 <small>{video.author}</small>
-                <span>Продолжить с {clock(h.time)}</span>
+                <span>{h.duration > 0 && h.time >= h.duration - 0.5 ? "Смотреть заново" : "Продолжить с " + clock(h.time)}</span>
               </span>
-            </button>
+            </button></div>
           );
         })}
       </>
     );
-  else if (page === "analytics") body = user === "guest" ? authForm : <ChannelStats clips={own} />;
+  else if (page === "analytics") body = user === "guest" ? authForm : <ChannelStats clips={own} jobs={m.jobs} upload={() => navigate("upload")} />;
   else if (page === "live") body = <Live user={user} accounts={m.accounts} />;
   else {
     const subs = page === "subscriptions";
+    const owners = m.follows.filter(key => key.startsWith(user + ":")).map(key => key.slice(user.length + 1));
+    const feed = visible.filter(v => owners.includes(v.owner) && (!authorFilter || authorFilter === v.owner)).sort((a,b) => (b.publishedAt || 0) - (a.publishedAt || 0) || b.id - a.id);
 
     body = (
       <>
         <PageTitle title={subs ? "Подписки" : "Для вас"} />
-        {grid(subs ? visible.filter((v) => m.follows.includes(user + ":" + v.owner)) : recommended)}
+        {subs ? <>
+          {owners.length > 0 && <div className="tools"><button aria-pressed={!authorFilter} onClick={() => setAuthorFilter("")}>Все каналы</button>
+            {owners.map(owner => <button key={owner} aria-pressed={owner === authorFilter} onClick={() => setAuthorFilter(owner)}>
+              {m.accounts.find(a => a.id === owner)?.name || visible.find(v => v.owner === owner)?.author || owner}
+            </button>)}</div>}
+          {feed.length ? grid(feed) : <div className="empty">{owners.length ? "У выбранных каналов пока нет видео" :
+            <><p>Вы пока ни на кого не подписаны</p><button onClick={() => navigate("search")}>Найти авторов</button></>}</div>}
+        </> : <><div className="tools">{account?.interests?.map(t => <span className="interest-chip" key={t}>{t}</span>)}
+          <button onClick={() => navigate("profile")}>{account?.interests?.length ? "Изменить интересы" : "Выбрать интересы"}</button></div>{grid(recommended)}</>}
       </>
     );
   }
   return (
     <>
-      <Header
+      <Header searching={page === "search"}
+        noticeTarget={n => {
+          const id = Number(/^video#(\d+)\|/.exec(n)?.[1]);
+          return visible.find(v => id ? v.id === id : n === "Анализ: " + v.title)?.id;
+        }}
+        openNotice={id => { navigate("ai"); setAnalysisId(id); }}
         onNavigate={navigate}
         avatar={m.branding[user]?.avatar}
         initials={name.slice(0, 1)}
@@ -2148,14 +2406,20 @@ export default function App({ state }: { state: ServerState }) {
         menuOpen={menu}
         setMenuOpen={setMenu}
       />
-      <Sidebar page={page} onNavigate={navigate} open={menu} close={() => setMenu(false)} />
+      {welcome && user !== "guest" && <dialog ref={node => { if (node && !node.open) node.showModal(); }} onCancel={finishWelcome} className="catalog-dialog intro-interests" aria-label="Интересы">
+        <form onSubmit={e => { e.preventDefault(); const interests = new FormData(e.currentTarget).getAll("interests").map(String);
+          setM(s => ({ ...s, accounts: s.accounts.map(a => a.id === user ? { ...a, interests } : a) })); finishWelcome(); }}>
+          <InterestFields selected={account?.interests} /><div className="tools"><button type="button" onClick={finishWelcome}>Пропустить</button>
+          <button className="primary">Сохранить интересы</button></div>
+        </form></dialog>}
+      <Sidebar showNotices={() => setBell(true)} page={page} onNavigate={navigate} open={menu} close={() => setMenu(false)} />
       <main className="min-h-screen px-4 pb-16 pt-[96px] md:px-7 lg:ml-[248px] xl:px-9">
         <div className={page === "home" ? "" : "studio"}>{body}</div>
       </main>
       {createKind && (
         <CreateDialog
           kind={createKind}
-          close={() => setCreateKind(null)}
+          close={() => { setCreateKind(null); setNewGroupVideo(null); }}
           save={(name, description, visibility) => {
             if (createKind === "folder") {
               if (folders.some((x) => x.toLocaleLowerCase() === name.toLocaleLowerCase()))
@@ -2173,13 +2437,13 @@ export default function App({ state }: { state: ServerState }) {
                 name,
                 description,
                 visibility,
-                items: [],
+                items: newGroupVideo ? [newGroupVideo] : [],
                 kind: createKind,
                 owner: user,
               };
               setM((s) => ({ ...s, groups: [...s.groups, g] }));
               setPickVideo(false);
-              setGroup(id);
+              if (newGroupVideo) setMsg("Видео сохранено в «" + name + "»"); else setGroup(id);
             }
           }}
         />
