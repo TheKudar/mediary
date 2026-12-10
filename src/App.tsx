@@ -1,13 +1,20 @@
-import { recognizeCaptions } from "./captions";
-import {CreateDialog,CreateButton,EmptyShelf,type CreateKind} from "./LibraryControls";
+import WatchLater from "./WatchLater";
+import Transcript from "./Transcript";
+import { loadCaptions } from "./captions";
+import { useLibrary } from "./useLibrary";
+import type { VideoItem, Clip, Group, ServerState } from "./libraryTypes";
+import ChannelStats from "./ChannelStats";
+import Live from "./Live";
+import { CreateDialog, CreateButton, EmptyShelf, type CreateKind } from "./LibraryControls";
 import { DropZone, Metadata, CardTools } from "./StudioFields";
 import { inspectVideo, imageCover, parseChapters, type Chapter } from "./videoDetails";
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ComponentType } from "react";
 import {
   Activity,
   Airplay,
   BarChart3,
   Bell,
+  Bookmark,
   Bot,
   Check,
   ChevronDown,
@@ -80,150 +87,6 @@ type Page =
   | "ai"
   | "search"
   | "profile";
-
-type VideoItem = {
-  source?: string;
-  id: number;
-  title: string;
-  author: string;
-  views: string;
-  date: string;
-  duration: string;
-  image: string;
-  category: string;
-  progress?: number;
-  privacy?: "Публичное" | "Приватное" | "По приглашению";
-  size?: string;
-};
-
-const photos = [
-  "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=85&w=1200",
-  "https://images.unsplash.com/photo-1604068029337-deb9bb324426?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=85&w=1200",
-  "https://images.unsplash.com/photo-1781707327958-463557e9a619?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=85&w=1200",
-  "https://images.unsplash.com/photo-1753958510003-c8fef43ac998?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=85&w=1200",
-  "https://images.unsplash.com/photo-1782925343826-26c1f5e4009e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=85&w=1200",
-  "https://images.unsplash.com/photo-1759086434721-2e3d1c935280?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=85&w=1200",
-  "https://images.unsplash.com/photo-1776391853674-92d8ee2369b0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=85&w=1200",
-  "https://images.unsplash.com/photo-1766021736652-f6593f02cc7a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=85&w=1200",
-];
-
-const videos: VideoItem[] = [
-  ...(
-    [
-      [91, "Дворец в вечернем свете", "Архитектура", "palace"],
-      [92, "Ботаника крупным планом", "Природа", "petals"],
-    ] as const
-  ).map(([id, title, category, slug]) => ({
-    id,
-    title,
-    category,
-    author: "Mediary Studio",
-    date: "Фотоэтюд",
-    views: "Коллекция студии",
-    duration: "0:09",
-    image: "./catalog/" + slug + ".jpg",
-    source: "./catalog/" + slug + ".mp4",
-  })),
-
-  {
-    id: 1,
-    title: "За облаками: путешествие по Алтаю",
-    author: "Максим Ветров",
-    views: "1,2 млн просмотров",
-    date: "3 дня назад",
-    duration: "18:24",
-    image: photos[0],
-    category: "Путешествия",
-    progress: 36,
-    privacy: "Публичное",
-    size: "2,4 ГБ",
-  },
-  {
-    id: 2,
-    title: "Как снимать кино на обычную камеру",
-    author: "Кадр за кадром",
-    views: "842 тыс. просмотров",
-    date: "неделю назад",
-    duration: "24:08",
-    image: photos[1],
-    category: "Обучение",
-    privacy: "Публичное",
-    size: "4,1 ГБ",
-  },
-  {
-    id: 3,
-    title: "Тишина гор: короткий фильм",
-    author: "Северная студия",
-    views: "486 тыс. просмотров",
-    date: "2 дня назад",
-    duration: "12:40",
-    image: photos[2],
-    category: "Кино",
-    progress: 72,
-    privacy: "Приватное",
-    size: "1,8 ГБ",
-  },
-  {
-    id: 4,
-    title: "Дорога в Дагестан. Большой выпуск",
-    author: "Путь открыт",
-    views: "2,1 млн просмотров",
-    date: "месяц назад",
-    duration: "38:12",
-    image: photos[3],
-    category: "Путешествия",
-    privacy: "По приглашению",
-    size: "6,2 ГБ",
-  },
-  {
-    id: 5,
-    title: "Архитектура ночного города",
-    author: "Город говорит",
-    views: "321 тыс. просмотров",
-    date: "вчера",
-    duration: "09:16",
-    image: photos[4],
-    category: "Документальное",
-    privacy: "Публичное",
-    size: "920 МБ",
-  },
-  {
-    id: 6,
-    title: "Свет в большом городе: практикум",
-    author: "Ирина Левина",
-    views: "128 тыс. просмотров",
-    date: "5 дней назад",
-    duration: "16:45",
-    image: photos[5],
-    category: "Творчество",
-    privacy: "Приватное",
-    size: "1,3 ГБ",
-  },
-  {
-    id: 7,
-    title: "Рабочее пространство без отвлечений",
-    author: "Точка фокуса",
-    views: "95 тыс. просмотров",
-    date: "8 часов назад",
-    duration: "11:02",
-    image: photos[6],
-    category: "Технологии",
-    privacy: "Публичное",
-    size: "780 МБ",
-  },
-  {
-    id: 8,
-    title: "Команда будущего: люди и технологии",
-    author: "Новый контекст",
-    views: "670 тыс. просмотров",
-    date: "4 дня назад",
-    duration: "21:30",
-    image: photos[7],
-    category: "Технологии",
-    privacy: "Публичное",
-    size: "2,9 ГБ",
-  },
-];
 
 const navTop: [Page, string, ComponentType<{ size?: number; strokeWidth?: number }>][] = [
   ["home", "Главная", Home],
@@ -419,41 +282,6 @@ function Header({
   );
 }
 
-function Notifications({ onClose }: { onClose: () => void }) {
-  const items = [
-    ["Видео обработано", "«Архитектура ночного города» готово к публикации", "2 мин"],
-    ["Новый комментарий", "Мария ответила на ваш комментарий", "18 мин"],
-    ["Субтитры готовы", "ИИ создал русские и английские субтитры", "1 ч"],
-  ];
-  return (
-    <div className="absolute right-0 top-12 w-[min(380px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] ">
-      <div className="flex items-center justify-between border-b border-[var(--border)] p-4">
-        <h3 className="font-semibold">Уведомления</h3>
-        <button onClick={onClose} className="text-xs text-[var(--text)]">
-          Отметить прочитанными
-        </button>
-      </div>
-      <div>
-        {items.map((item, i) => (
-          <div
-            key={item[0]}
-            className="flex gap-3 border-b border-[var(--border)] p-4 last:border-0 hover:bg-[var(--surface-2)]"
-          >
-            <span
-              className={`mt-1 h-2 w-2 shrink-0 rounded-full ${i < 2 ? "bg-[var(--muted)]" : "bg-transparent"}`}
-            />
-            <div>
-              <p className="text-sm font-semibold">{item[0]}</p>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">{item[1]}</p>
-              <p className="mt-1.5 text-[11px] text-[var(--muted)]">{item[2]}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function Sidebar({
   page,
   onNavigate,
@@ -507,40 +335,15 @@ function Sidebar({
 
 function DurationBadge({ video }: { video: VideoItem }) {
   const clip = video as Clip;
-  const [measured, setMeasured] = useState<number>();
-  useEffect(() => {
-    setMeasured(undefined);
-    if (!clip.local || clip.seconds || /^\d+:\d{2}$/.test(clip.duration)) return;
-    let active = true,
-      url = "";
-    const v = document.createElement("video");
-    v.preload = "metadata";
-    mediaFile(clip.id)
-      .then((blob) => {
-        if (!blob || !active) return;
-        url = URL.createObjectURL(blob);
-        v.onloadedmetadata = () => {
-          if (active && Number.isFinite(v.duration)) setMeasured(v.duration);
-        };
-        v.src = url;
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-      v.onloadedmetadata = null;
-      v.removeAttribute("src");
-      v.load();
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [clip.id, clip.local, clip.seconds, clip.duration]);
-  const seconds = clip.local ? clip.seconds || measured : 9;
-  const value = seconds === undefined ? clip.duration : clock(seconds);
+  const value = clip.seconds ? clock(clip.seconds) : clip.duration;
   return /^\d{1,}:\d{2}(:\d{2})?$/.test(value) ? (
     <span className="duration-badge" aria-label={"Длительность " + value}>
       {value}
     </span>
   ) : null;
 }
+const BookmarkContext = createContext<{ items: number[]; toggle: (id: number) => void } | null>(null);
+
 function VideoCard({
   video,
   onOpen,
@@ -554,6 +357,9 @@ function VideoCard({
   onSelect?: () => void;
   compact?: boolean;
 }) {
+  const bookmarks = useContext(BookmarkContext);
+  const bookmarked = bookmarks?.items.includes(video.id) ?? false;
+  const bookmarkLabel = bookmarked ? "Убрать из «Смотреть позже»" : "Сохранить в «Смотреть позже»";
   return (
     <article
       className={`group min-w-0 ${selected ? "rounded-2xl ring-2 ring-[var(--text)] ring-offset-4 ring-offset-[var(--bg)]" : ""}`}
@@ -588,6 +394,13 @@ function VideoCard({
             <Play size={18} fill="currentColor" />
           </span>
         </button>
+        {bookmarks && (
+          <button type="button" className="card-bookmark" style={onSelect ? { top: 46 } : undefined}
+            aria-pressed={bookmarked} aria-label={bookmarkLabel + ": " + video.title}
+            title={bookmarkLabel} onClick={() => bookmarks.toggle(video.id)}>
+            <Bookmark size={18} strokeWidth={1.8} fill={bookmarked ? "currentColor" : "none"} aria-hidden="true" />
+          </button>
+        )}
         <DurationBadge video={video} />
         {video.progress && (
           <div className="clip-progress absolute inset-x-0 bottom-0 h-1 bg-white/20">
@@ -773,54 +586,6 @@ function HomePage({
   );
 }
 
-type Clip = VideoItem & {
-  chapters?: Chapter[];
-  seconds?: number;
-  coverMode?: "auto" | "custom";
-  owner: string;
-  tags: string[];
-  invites: string[];
-  folder: string;
-  local?: boolean;
-};
-type Account = {
-  interests?: string[];
-  id: string;
-  name: string;
-  email: string;
-  salt: string;
-  hash: string;
-};
-type Group = {
-  description?: string;
-  visibility?: string;
-  id: string;
-  name: string;
-  items: number[];
-  kind: string;
-  owner: string;
-};
-type Visit = { user: string; id: number; time: number; duration: number; date: number };
-type Note = { authorId?: string; key?: string; user: string; text: string; id: number };
-type ChannelPost = { id: string; owner: string; text: string; date: number };
-type Model = {
-  studioCatalog?: boolean;
-  posts: ChannelPost[];
-  branding: Record<string, { avatar?: string; banner?: string }>;
-  accounts: Account[];
-  clips: Clip[];
-  groups: Group[];
-  folders: Record<string, string[]>;
-  saved: string[];
-  dislikes: string[];
-  likes: string[];
-  follows: string[];
-  comments: Note[];
-  visits: Visit[];
-  jobs: Record<number, string>;
-  notices: Record<string, string[]>;
-  chat: string[];
-};
 const interestOptions = [
   "Игры",
   "Природа",
@@ -847,257 +612,96 @@ function InterestFields({ selected = [] }: { selected?: string[] }) {
     </fieldset>
   );
 }
-function rankVideos(candidates: Clip[], history: Clip[], interests: string[]) {
-  const weights = new Map<string, number>();
-  const topics = (v: Clip) =>
-    new Set(
-      [v.category, ...v.tags, ...(!v.local && [1, 3, 4].includes(v.id) ? ["Природа"] : [])].map(
-        (x) => x.trim().toLocaleLowerCase(),
-      ),
-    );
-  for (const t of interests) weights.set(t.toLocaleLowerCase(), 5);
-  for (const v of history) for (const t of topics(v)) weights.set(t, (weights.get(t) || 0) + 1);
-  const score = (v: Clip) => Array.from(topics(v)).reduce((a, t) => a + (weights.get(t) || 0), 0);
-  return [...candidates].sort((a, b) => score(b) - score(a));
-}
 const demo = "demo";
-const seed: Model = {
-  studioCatalog: true,
-  posts: [],
-  branding: {},
-  accounts: [],
-  clips: videos.map((v) => ({
-    ...v,
-    owner: v.id <= 2 ? demo : v.author,
-    privacy: "Публичное",
-    tags: [v.category],
-    folder: "",
-    invites: [],
-  })),
-  groups: [],
-  folders: {},
-  saved: [],
-  dislikes: [],
-  likes: [],
-  follows: [],
-  comments: [],
-  visits: [],
-  jobs: {},
-  notices: {},
-  chat: [],
-};
-function initialModel(): Model {
-  try {
-    const saved = localStorage.getItem("mediary.studio.1");
-    if (saved) {
-      const old = JSON.parse(saved);
-      return {
-        ...seed,
-        ...old,
-        clips: [
-          ...seed.clips.filter(
-            (c) => c.source && !old.clips.some((v: Clip) => v.id === c.id) && !old.studioCatalog,
-          ),
-          ...old.clips.filter((v:Clip)=>v.local||v.id!==93),
-        ],
-        groups:(old.groups as Group[]).map(g=>({...g,items:g.items.filter(id=>id!==93)})),
-        studioCatalog: true,
-        saved: old.saved ?? [
-          ...new Set(
-            (old.groups as Group[]).flatMap((g) => g.items.map((id) => g.owner + ":" + id)),
-          ),
-        ],
-      };
-    }
-    const old = JSON.parse(localStorage.getItem("mediary.collections.v1") || "[]") as Group[];
-    return { ...seed, groups: old.map((c) => ({ ...c, owner: demo, kind: "collections" })) };
-  } catch {
-    return seed;
-  }
-}
-function filesDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const r = indexedDB.open("mediary.files", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("files");
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
-async function mediaFile(id: number | string, file?: File): Promise<Blob | undefined> {
-  const db = await filesDb();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction("files", file ? "readwrite" : "readonly");
-      const store = tx.objectStore("files");
-      const req = file ? store.put(file, id) : store.get(id);
-      tx.oncomplete = () => resolve(file || req.result);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-const pendingCaptions = new Map<number, Promise<string>>();
-let captionQueue = Promise.resolve();
-function captionsFor(id: number, file: Blob): Promise<string> {
-  const pending = pendingCaptions.get(id);
-  if (pending) return pending;
-  const job = captionQueue.then(async () => {
-    const key = "captions:" + id;
-    const saved = await mediaFile(key);
-    if (saved) return saved.text();
-    const text = await recognizeCaptions(file);
-    await mediaFile(key, new File([text], "ru.vtt", { type: "text/vtt" }));
-    return text;
-  }).finally(() => pendingCaptions.delete(id));
-  captionQueue = job.then(() => {}, () => {});
-  pendingCaptions.set(id, job);
-  return job;
-}
-async function passwordHash(password: string, salt: string) {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
-    "deriveBits",
-  ]);
-  const bytes = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt: enc.encode(salt), iterations: 120000, hash: "SHA-256" },
-    key,
-    256,
-  );
-  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-const phrases = [
-  ["Добро пожаловать в Mediary.", "Welcome to Mediary."],
-  ["Откройте свою видеотеку.", "Open your video library."],
-  ["Сохраните любимые моменты.", "Save your favourite moments."],
-];
-function subtitles(lang: number, srt = false) {
-  return (
-    (srt ? "" : "WEBVTT\n\n") +
-    phrases
-      .map((p, i) => {
-        const sep = srt ? "," : ".";
-        return (
-          i +
-          1 +
-          "\n00:00:0" +
-          i * 3 +
-          sep +
-          "000 --> 00:00:0" +
-          (i + 1) * 3 +
-          sep +
-          "000\n" +
-          p[lang] +
-          "\n"
-        );
-      })
-      .join("\n")
-  );
-}
 const clock = (n: number) => Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
 function Media({
   clip,
   start,
   onProgress,
-  ready,
 }: {
   clip: Clip;
   start: number;
   onProgress: (time: number, duration: number) => void;
-  ready: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const [src, setSrc] = useState("");
+  const src = clip.source || "./mediary-demo.mp4";
   const [error, setError] = useState("");
-  const [lang, setLang] = useState("-1");
-  const [captionUrl, setCaptionUrl] = useState("");
-  const [captionStatus, setCaptionStatus] = useState("");
+  const counted = useRef(false);
+  const [quality, setQuality] = useState("original");
+  const resume = useRef(start);
+  const [transcript, setTranscript] = useState("");
+  const [current, setCurrent] = useState(start);
+  const [lang, setLang] = useState("ru");
+  const [trackUrl, setTrackUrl] = useState("");
+  const [status, setStatus] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
     let url = "";
-    setCaptionUrl("");
-    setCaptionStatus("");
-    if (clip.local) {
-      setCaptionStatus("Распознаём русскую речь…");
-      mediaFile(clip.id).then(async file => {
-        if (!file) throw Error();
-        const text = await captionsFor(clip.id, file);
-        if (!active) return;
-        if (text) {
-          url = URL.createObjectURL(new Blob([text], { type: "text/vtt" }));
-          setCaptionUrl(url);
-        }
-        setCaptionStatus(text ? "Автосубтитры готовы" : "Речь не обнаружена");
-      }).catch(() => {
-        if (active) setCaptionStatus("Не удалось распознать речь");
-      });
-    }
-    return () => { active = false; if (url) URL.revokeObjectURL(url); };
-  }, [clip.id, clip.local, attempt]);
-  useEffect(() => {
-    let alive = true,
-      url = "";
-    if (clip.local)
-      mediaFile(clip.id)
-        .then((blob) => {
-          if (alive && blob) {
-            url = URL.createObjectURL(blob);
-            setSrc(url);
-          } else if (alive) setError("Файл не найден в этом браузере");
-        })
-        .catch(() => setError("Не удалось открыть файл"));
-    else setSrc(clip.source || "./mediary-demo.mp4");
-    return () => {
-      alive = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [clip.id]);
-  useEffect(() => {
-    const v = ref.current;
-    if (!v || !ready || clip.local) return;
-    const tracks = [0, 1].map((i) => {
-      const t = document.createElement("track");
-      t.kind = "subtitles";
-      t.label = i ? "English" : "Русский";
-      t.srclang = i ? "en" : "ru";
-      t.src = URL.createObjectURL(new Blob([subtitles(i)], { type: "text/vtt" }));
-      v.append(t);
-      t.track.mode = String(i) === lang ? "showing" : "disabled";
-      return t;
+    setTrackUrl("");
+    setTranscript("");
+    let timer: ReturnType<typeof setTimeout>;
+    setStatus("Загружаем субтитры…");
+    const refresh = () => loadCaptions(src, lang).then(text => {
+      if (!active) return;
+      if (text === null) {
+        setStatus("Субтитры пока не готовы");
+        timer = setTimeout(refresh, 10000);
+        return;
+      }
+      if (text) {
+        url = URL.createObjectURL(new Blob([text], { type: "text/vtt" }));
+        setTrackUrl(url);
+        setTranscript(text);
+      }
+      setStatus(text ? "Субтитры готовы" : "Речь не обнаружена");
+    }).catch(() => {
+      if (active) setStatus("Не удалось распознать речь");
     });
-    return () =>
-      tracks.forEach((t) => {
-        URL.revokeObjectURL(t.src);
-        t.remove();
-      });
-  }, [lang, ready, src, clip.local]);
+    void refresh();
+    return () => { active = false; clearTimeout(timer); if (url) URL.revokeObjectURL(url); };
+  }, [src, attempt, lang]);
   return (
     <>
       <video
         poster={clip.image}
         ref={ref}
         controls
-        src={src || undefined}
+        src={src ? src + (quality === "480" ? "?quality=480" : "") : undefined}
+        onPlaying={() => {
+          if (!counted.current) {
+            counted.current = true;
+            void fetch("/api/views/" + clip.id, { method: "POST" }).catch(() => {});
+          }
+        }}
         className="studio-player"
         onError={() => setError("Браузер не смог воспроизвести файл")}
         onLoadedMetadata={(e) => {
-          e.currentTarget.currentTime = start;
+          e.currentTarget.currentTime = resume.current;
         }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
+          setCurrent(v.currentTime);
           if (Number.isFinite(v.duration)) onProgress(v.currentTime, v.duration);
         }}
       >
-        {clip.local && captionUrl && <track kind="subtitles" srcLang="ru" label="Русский (авто)" src={captionUrl} />}
+        {trackUrl && <track key={trackUrl} kind="subtitles" srcLang={lang} label={lang === "ru" ? "Русский" : "English"} default src={trackUrl} />}
       </video>
-      {clip.local && <p role="status">{captionStatus}{" "}
-        {captionUrl && <button onClick={() => {
-          const track = ref.current?.textTracks[0];
-          if (track) track.mode = track.mode === "showing" ? "disabled" : "showing";
-        }}>Вкл./выкл. субтитры</button>}
-        {captionStatus === "Не удалось распознать речь" && <button onClick={() => setAttempt(n => n + 1)}>Повторить</button>}
-      </p>}
+      {clip.qualityAvailable && (
+        <label>
+          Качество{" "}
+          <select
+            value={quality}
+            onChange={(e) => {
+              resume.current = ref.current?.currentTime || 0;
+              setQuality(e.target.value);
+            }}
+          >
+            <option value="original">Оригинал</option>
+            <option value="480">До 480p</option>
+          </select>
+        </label>
+      )}
       {!!clip.chapters?.length && (
         <section aria-label="Главы видео">
           <h2>Главы видео</h2>
@@ -1116,39 +720,45 @@ function Media({
         </section>
       )}
       {error && <p role="alert">{error}</p>}
-      {ready && !clip.local && (
-        <details open>
-          <summary>Демонстрационные субтитры и расшифровка</summary>
-          <select
-            aria-label="Язык субтитров"
-            value={lang}
-            onChange={(e) => setLang(e.target.value)}
-          >
-            <option value="-1">Субтитры выключены</option>
-            <option value="0">Русский</option>
-            <option value="1">English</option>
-          </select>
-          {phrases.map((p, i) => (
-            <button
-              key={i}
-              onClick={() => {
-                if (ref.current) ref.current.currentTime = i * 3;
-              }}
-            >
-              {clock(i * 3)} · {p[lang === "1" ? 1 : 0]}
-            </button>
-          ))}
-        </details>
-      )}
+      {src.startsWith("/api/media/") && <label>Язык субтитров <select value={lang} onChange={e => setLang(e.target.value)}>
+        <option value="ru">Русский</option><option value="en">English</option>
+      </select></label>}
+      <p role="status">{status}</p>
+      {trackUrl && <>
+        <a href={trackUrl} download={clip.id + "." + lang + ".vtt"}>Скачать WebVTT</a>
+        <button onClick={() => {
+          const cues = transcript.trim().split(/\r?\n\s*\n/).slice(1);
+          const text = cues.map((cue, i) => (i + 1) + "\n" +
+            cue.replace(/(\d{2}:\d{2}:\d{2})\.(\d{3})/g, "$1,$2")).join("\n\n");
+          const url = URL.createObjectURL(new Blob([text], {type: "text/plain;charset=utf-8"}));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = clip.id + "." + lang + ".srt";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }}>Скачать SRT</button>
+      </>}
+      {trackUrl && <button onClick={() => {
+        const track = ref.current?.textTracks[0];
+        if (track) track.mode = track.mode === "showing" ? "disabled" : "showing";
+      }}>Вкл./выкл. субтитры</button>}
+      {status === "Не удалось распознать речь" && <button onClick={() => setAttempt(n => n + 1)}>Повторить</button>}
+      {transcript && <Transcript vtt={transcript} current={current} seek={time => {
+        resume.current = time;
+        if (ref.current) ref.current.currentTime = time;
+      }} />}
     </>
   );
 }
-export default function App() {
-  const [m, setM] = useState(initialModel);
-  const [user, setUser] = useState(() => sessionStorage.getItem("mediary.user") || demo);
+export default function App({ state }: { state: ServerState }) {
+  const [msg, setMsg] = useState("");
+  const { model: m, setModel: setM, logout } = useLibrary(state, setMsg);
+  const user = state.user;
   const account = m.accounts.find((a) => a.id === user);
   const name = account?.name || (user === demo ? "Демоавтор" : "Гость");
-  const [page, setPage] = useState<Page>("home"),
+  const [page, setPage] = useState<Page>(
+      new URLSearchParams(location.search).has("video") ? "player" : "home",
+    ),
     [theme, setTheme] = useState(() =>
       localStorage.getItem("mediary.theme") === "light" ? "light" : "dark",
     ),
@@ -1157,36 +767,24 @@ export default function App() {
     ),
     [query, setQuery] = useState(""),
     [menu, setMenu] = useState(false),
-    [bell, setBell] = useState(false),
-    [msg, setMsg] = useState("");
-  const [id, setId] = useState(1),
+    [bell, setBell] = useState(false);
+  const [id, setId] = useState(Number(new URLSearchParams(location.search).get("video")) || 1),
     [start, setStart] = useState(0),
     [group, setGroup] = useState(""),
     [folder, setFolder] = useState(""),
     [category, setCategory] = useState(""),
     [tag, setTag] = useState(""),
     [auth, setAuth] = useState("login"),
-    [period, setPeriod] = useState(7),
     [analysisId, setAnalysisId] = useState(1),
-    [statsId, setStatsId] = useState(0),
     [list, setList] = useState(false);
   const [step, setStep] = useState(1),
-    [savedTab, setSavedTab] = useState(false),
-    [aiTab, setAiTab] = useState("Расшифровка");
+    [savedTab, setSavedTab] = useState(false);
   const [edit, setEdit] = useState<Clip | null>(null),
     [remove, setRemove] = useState<Clip | null>(null),
     [file, setFile] = useState<File | null>(null),
     [preview, setPreview] = useState(""),
     [busy, setBusy] = useState(false),
-    [privacy, setPrivacy] = useState("Приватное"),
-    [live, setLive] = useState(false);
-  useEffect(() => {
-    try {
-      localStorage.setItem("mediary.studio.1", JSON.stringify(m));
-    } catch {
-      setMsg("Недостаточно места для сохранения изменений");
-    }
-  }, [m]);
+    [privacy, setPrivacy] = useState("Приватное");
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -1214,25 +812,35 @@ export default function App() {
     return () => clearTimeout(t);
   }, [msg]);
   const navigate = (p: Page) => {
-    if(p==="analytics"){location.hash="studio";return}
+    if (p !== "player") window.history.replaceState(null, "", location.pathname);
+    if (
+      user === "guest" &&
+      [
+        "upload",
+        "library",
+        "collections",
+        "playlists",
+        "subscriptions",
+        "history",
+        "analytics",
+      ].includes(p)
+    )
+      p = "profile";
     setPage(p);
     setStep(1);
     setSavedTab(false);
     setPrivacy("Приватное");
     setMenu(false);
     setBell(false);
-    setGroup("");setPickVideo(false);
+    setGroup("");
+    setPickVideo(false);
     setFolder("");
     setEdit(null);
     setFile(null);
-    setLive(false);
+
     window.scrollTo(0, 0);
   };
-  const session = (u: string) => {
-    setUser(u);
-    sessionStorage.setItem("mediary.user", u);
-    navigate("profile");
-  };
+
   const visible = m.clips.filter(
     (v) => v.privacy === "Публичное" || v.owner === user || v.invites.includes(user),
   );
@@ -1241,6 +849,7 @@ export default function App() {
   const groups = m.groups.filter((g) => g.owner === user);
   const folders = m.folders[user] || [];
   const open = (v: VideoItem, time = 0) => {
+    window.history.replaceState(null, "", "?video=" + v.id);
     setId(v.id);
     setStart(time);
     navigate("player");
@@ -1251,13 +860,36 @@ export default function App() {
   };
   const changeClip = (updated: Clip) =>
     setM((s) => ({ ...s, clips: s.clips.map((v) => (v.id === updated.id ? updated : v)) }));
+  const isWatchLater = (g: Group) => g.owner === user && g.kind === "collections" && g.name === "Смотреть позже";
+  const watchLater = groups.find(isWatchLater);
+  function toggleBookmark(id: number) {
+    if (user === "guest") {
+      setAuth("login");
+      navigate("profile");
+      setMsg("Войдите, чтобы сохранить видео в «Смотреть позже»");
+      return;
+    }
+    const groupId = watchLater?.id ?? crypto.randomUUID();
+    setM(model => {
+      const existing = model.groups.find(isWatchLater);
+      if (!existing) {
+        const group: Group = { id: groupId, owner: user, kind: "collections", name: "Смотреть позже",
+          visibility: "Приватный", items: [id] };
+        return { ...model, groups: [...model.groups, group] };
+      }
+      const items = existing.items.includes(id) ? existing.items.filter(item => item !== id) : [...existing.items, id];
+      return { ...model, groups: model.groups.map(group => group === existing ? { ...group, items } : group) };
+    });
+  }
   const updateGroup = (g: Group) =>
     setM((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? g : x)) }));
   const toggle = (key: "saved" | "follows", value: string) =>
-    setM((s) => ({
-      ...s,
-      [key]: s[key].includes(value) ? s[key].filter((x) => x !== value) : [...s[key], value],
-    }));
+    user === "guest"
+      ? navigate("profile")
+      : setM((s) => ({
+          ...s,
+          [key]: s[key].includes(value) ? s[key].filter((x) => x !== value) : [...s[key], value],
+        }));
   const groupsSelect = (v: Clip) => (
     <select
       aria-label="Добавить в подборку"
@@ -1285,6 +917,10 @@ export default function App() {
     visible.filter((v) => m.saved.includes(user + ":" + v.id)).map((v) => v.id),
   );
   function reactTo(key: "likes" | "dislikes") {
+    if (user === "guest") {
+      navigate("profile");
+      return;
+    }
     const pair = user + ":" + id,
       opposite = key === "likes" ? "dislikes" : "likes";
     setM((s) => ({
@@ -1311,35 +947,24 @@ export default function App() {
         const f = new FormData(e.currentTarget),
           email = String(f.get("email")).trim().toLowerCase(),
           pw = String(f.get("password"));
-        const a = m.accounts.find((a) => a.email === email);
         try {
-          if (auth === "register") {
-            if (a) {
-              setMsg("Эта почта уже зарегистрирована");
-              return;
-            }
-            const salt = crypto.randomUUID(),
-              id = crypto.randomUUID(),
-              hash = await passwordHash(pw, salt);
-            setM((s) => ({
-              ...s,
-              accounts: [
-                ...s.accounts,
-                {
-                  id,
-                  salt,
-                  hash,
-                  email,
-                  interests: f.getAll("interests").map(String),
-                  name: String(f.get("name")).trim(),
-                },
-              ],
-            }));
-            session(id);
-          } else if (a && (await passwordHash(pw, a.salt)) === a.hash) session(a.id);
-          else setMsg("Проверьте почту и пароль");
+          const res = await fetch("/api/auth/" + auth, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email,
+              password: pw,
+              name: f.get("name"),
+              interests: f.getAll("interests"),
+            }),
+          });
+          if (res.ok) location.reload();
+          else
+            setMsg(
+              res.status === 409 ? "Эта почта уже зарегистрирована" : "Проверьте данные для входа",
+            );
         } catch {
-          setMsg("Не удалось открыть локальный аккаунт");
+          setMsg("Сервер недоступен");
         }
       }}
     >
@@ -1388,13 +1013,21 @@ export default function App() {
     setSeconds(edit?.seconds || 0);
     if (page === "upload" && (file || edit)) {
       (async () => {
-        const blob = file || (edit?.local ? await mediaFile(edit.id) : undefined);
+        const blob = file;
         if (!active) return;
-        if (!blob && edit?.local) throw Error();
+
         url = blob ? URL.createObjectURL(blob) : "";
         const details = await inspectVideo(url || edit?.source || "./mediary-demo.mp4");
         if (active) {
-          if(file&&(Math.max(details.width,details.height)>4096||Math.min(details.width,details.height)>2160)){setFile(null);setDetailError("Максимальное разрешение видео — 4K.");return}
+          if (
+            file &&
+            (Math.max(details.width, details.height) > 4096 ||
+              Math.min(details.width, details.height) > 2160)
+          ) {
+            setFile(null);
+            setDetailError("Максимальное разрешение видео — 4K.");
+            return;
+          }
           setFrame(edit?.coverMode === "auto" ? edit.image : details.image);
           setSeconds(details.seconds);
           setFrames(details.frames);
@@ -1409,6 +1042,27 @@ export default function App() {
     };
   }, [file, edit, page]);
   const [frames, setFrames] = useState<string[]>([]);
+  const [fileRevision, setFileRevision] = useState(0);
+  const pendingUpload = useRef<{file: File; result: Promise<number>} | null>(null);
+  useEffect(() => {
+    if (pendingUpload.current?.file !== file) pendingUpload.current = null;
+  }, [file]);
+  function assetId(): Promise<number> {
+    if (edit) return Promise.resolve(edit.id);
+    if (!file) return Promise.reject(Error("Выберите видео"));
+    if (pendingUpload.current?.file === file) return pendingUpload.current.result;
+    const data = new FormData();
+    data.append("file", file);
+    const result = fetch("/api/media", {method: "POST", body: data}).then(async res => {
+      if (!res.ok) throw Error("Ошибка загрузки");
+      return Number((await res.json()).id);
+    }).catch(error => {
+      if (pendingUpload.current?.file === file) pendingUpload.current = null;
+      throw error;
+    });
+    pendingUpload.current = {file, result};
+    return result;
+  }
   const upload = (
     <form
       className="publish-form"
@@ -1432,7 +1086,10 @@ export default function App() {
           setStep(1);
           return;
         }
-        if(file&&!seconds){setDetailError("Дождитесь чтения видео или выберите файл в поддерживаемом формате.");return}
+        if (file && !seconds) {
+          setDetailError("Дождитесь чтения видео или выберите файл в поддерживаемом формате.");
+          return;
+        }
         if (!custom && !frame) {
           setDetailError("Дождитесь кадра или выберите изображение.");
           setStep(1);
@@ -1448,22 +1105,19 @@ export default function App() {
         if (!title || (!file && !edit)) return;
         setBusy(true);
         try {
-          const key = edit?.id || Date.now();
-          if (file) {
-            await mediaFile(key, file);
-            void captionsFor(key, file).catch(() => {});
-          }
+          const key = await assetId();
           const v: Clip = {
             ...(edit || {
               id: key,
               author: name,
               owner: user,
-              image: photos[4],
+              image: frame,
               views: "0 просмотров",
               date: "Сегодня",
               duration: "Видео",
               folder: "",
-              local: true,
+              local: false,
+              source: "/api/media/" + key,
             }),
             title,
             image: custom || frame,
@@ -1471,6 +1125,8 @@ export default function App() {
             seconds,
             chapters,
             duration: seconds ? clock(seconds) : edit?.duration || "Видео",
+            description: String(f.get("description") || "").trim(),
+            topics: String(f.get("topics") || "").split(",").map(x => x.trim()).filter(Boolean),
             category: String(f.get("category")),
             tags: String(f.get("tags"))
               .split(",")
@@ -1508,17 +1164,18 @@ export default function App() {
           <DropZone
             accept="video/*"
             label={file?.name || "Перетащите видео сюда"}
-            detail={file ? (file.size / 1048576).toFixed(1) + " МБ" : "Видео до 4K · до 10 ГБ"}
+            detail={file ? (file.size / 1048576).toFixed(1) + " МБ" : "Видео до 4K · до 2 ГБ"}
             button="Обзор"
             onFile={(f) => {
               if (
-                f.size > 10_000_000_000 ||
+                f.size > 2 * 1024 ** 3 ||
                 (!f.type.startsWith("video/") && !/\.(mp4|webm|mov|m4v)$/i.test(f.name))
               ) {
-                setDetailError("Выберите видео размером до 10 ГБ.");
+                setDetailError("Выберите видео размером до 2 ГБ.");
                 return;
               }
               setDetailError("");
+              setFileRevision(n => n + 1);
               setFile(f);
             }}
           />
@@ -1572,6 +1229,10 @@ export default function App() {
           />
         </fieldset>
         <Metadata
+          key={edit?.id ?? fileRevision}
+          description={edit?.description}
+          topics={edit?.topics}
+          assetId={edit || file ? assetId : undefined}
           title={edit?.title}
           category={edit?.category}
           tags={edit?.tags}
@@ -1598,7 +1259,7 @@ export default function App() {
           <label>
             Кто может смотреть
             <select multiple name="invites" defaultValue={edit?.invites}>
-              {[{ id: demo, name: "Демоавтор" }, ...m.accounts]
+              {m.accounts
                 .filter((a) => a.id !== user)
                 .map((a) => (
                   <option value={a.id} key={a.id}>
@@ -1624,27 +1285,6 @@ export default function App() {
       </button>
     </form>
   );
-  const job = m.jobs[analysisId];
-  useEffect(() => {
-    const pending = Object.entries(m.jobs).filter(
-      ([, s]) => s === "В очереди" || s === "Обрабатывается",
-    );
-    if (!pending.length) return;
-    const t = setTimeout(
-      () =>
-        setM((s) => ({
-          ...s,
-          jobs: {
-            ...s.jobs,
-            ...Object.fromEntries(
-              pending.map(([k, j]) => [k, j === "В очереди" ? "Обрабатывается" : "Готово"]),
-            ),
-          },
-        })),
-      1300,
-    );
-    return () => clearTimeout(t);
-  }, [m.jobs]);
   const matches = visible.filter(
     (v) =>
       v.privacy === "Публичное" &&
@@ -1652,16 +1292,41 @@ export default function App() {
       (!tag || v.tags.includes(tag)),
   );
   const q = query.trim().toLowerCase();
-  const hasTranscript = (v: Clip) => !v.local || m.jobs[v.id] === "Готово";
+  type CaptionHit = { id: number; time: number; text: string };
+  const [speech, setSpeech] = useState<{query: string; hits: CaptionHit[]; ids?: number[]; failed?: boolean}>({query: "", hits: []});
+  useEffect(() => {
+    if (page !== "search" || !q) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const [captions, metadata] = await Promise.all(["/api/search/captions", "/api/search"].map(
+          path => fetch(path + "?q=" + encodeURIComponent(q), { signal: controller.signal })));
+        if (!captions.ok || !metadata.ok) throw Error();
+        const [hits, ids] = await Promise.all([captions.json(), metadata.json()]);
+        if (!controller.signal.aborted) setSpeech({query: q, hits, ids});
+      } catch {
+        if (!controller.signal.aborted) setSpeech({query: q, hits: [], failed: true});
+      }
+    }, 200);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [page, q, user]);
+
   const visits = m.visits.filter((h) => h.user === user);
   const recent = [...new Map(visits.map((h) => [h.id, h])).values()].sort(
     (a, b) => b.date - a.date,
   );
-  const recommended = rankVideos(
-    visible.filter((v) => v.privacy === "Публичное" && !m.dislikes.includes(user + ":" + v.id)),
-    recent.slice(0, 40).flatMap((h) => visible.filter((v) => v.id === h.id)),
-    account?.interests || [],
-  );
+  const [ranking, setRanking] = useState<number[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/recommendations", {signal: controller.signal})
+      .then(async response => { if (response.ok) setRanking(await response.json()); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [user, page, m.clips]);
+  const publicClips = visible.filter(v => v.privacy === "Публичное" && !m.dislikes.includes(user + ":" + v.id));
+  const ranked = new Set(ranking);
+  const recommended = [...ranking.flatMap(id => publicClips.filter(v => v.id === id)),
+                       ...publicClips.filter(v => !ranked.has(v.id))];
   const [channel, setChannel] = useState(user),
     [channelTab, setChannelTab] = useState("Видео"),
     [customizing, setCustomizing] = useState(false);
@@ -1679,13 +1344,41 @@ export default function App() {
     const last = recent.find((h) => h.id === v.id);
     return last?.duration ? Math.min(100, (last.time / last.duration) * 100) : v.progress;
   }
-  const [createKind,setCreateKind]=useState<CreateKind|null>(null);
-  const [pickVideo,setPickVideo]=useState(false);
-  const pickRef=useRef<HTMLSelectElement>(null);
-  useEffect(()=>{if(pickVideo)pickRef.current?.focus()},[pickVideo]);
+  const [createKind, setCreateKind] = useState<CreateKind | null>(null);
+  const [pickVideo, setPickVideo] = useState(false);
+  const pickRef = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (pickVideo) pickRef.current?.focus();
+  }, [pickVideo]);
+  const [shared, setShared] = useState<Group | null>(null);
+  useEffect(() => {
+    const link = new URLSearchParams(location.search).get("group");
+    if (link)
+      fetch("/api/groups/" + encodeURIComponent(link))
+        .then(async (r) => {
+          if (!r.ok) throw Error();
+          setShared(await r.json());
+        })
+        .catch(() => setMsg("Подборка недоступна"));
+  }, []);
   const activeGroup = groups.find((g) => g.id === group);
   let body;
-  if (page === "home")
+  if (shared && page === "home")
+    body = (
+      <>
+        <PageTitle title={shared.name} subtitle={shared.description} />
+        {grid(shared.items.flatMap((i) => visible.filter((v) => v.id === i)))}
+        <button
+          onClick={() => {
+            setShared(null);
+            navigate("home");
+          }}
+        >
+          На главную
+        </button>
+      </>
+    );
+  else if (page === "home")
     body = <HomePage videos={recommended} openVideo={open} navigate={navigate} />;
   else if (page === "channel")
     body = (
@@ -1742,7 +1435,7 @@ export default function App() {
           </div>
         )}
         <nav className="tools">
-          {["Видео", "Сообщество"].map((tab) => (
+          {["Видео", "Подборки", "Сообщество"].map((tab) => (
             <button key={tab} aria-pressed={channelTab === tab} onClick={() => setChannelTab(tab)}>
               {tab}
             </button>
@@ -1750,6 +1443,17 @@ export default function App() {
         </nav>
         {channelTab === "Видео" ? (
           grid(visible.filter((v) => v.owner === channel))
+        ) : channelTab === "Подборки" ? (
+          <section>
+            {m.groups
+              .filter((g) => g.owner === channel)
+              .map((g) => (
+                <p key={g.id}>
+                  <a href={"?group=" + g.id}>{g.name}</a>
+                </p>
+              ))}
+            {!m.groups.some((g) => g.owner === channel) && <p>Доступных подборок пока нет.</p>}
+          </section>
         ) : (
           <>
             {isOwner && (
@@ -1889,7 +1593,7 @@ export default function App() {
             <p>{account.email}</p>
             <InterestFields key={account.id} selected={account.interests} />
             <button>Сохранить изменения</button>
-            <button type="button" onClick={() => session("guest")}>
+            <button type="button" onClick={() => logout()}>
               Выйти
             </button>
           </form>
@@ -1903,10 +1607,50 @@ export default function App() {
     body = (
       <>
         <PageTitle title="Видеотека" />
-        <div className="shelf-toolbar"><nav className="segment" aria-label="Разделы видеотеки">{["Мои видео","Сохранённые"].map((label,i)=><button key={label} aria-pressed={savedTab===Boolean(i)} onClick={()=>setSavedTab(Boolean(i))}>{label}</button>)}</nav>
-        <div className="toolbar-right">{!savedTab&&<select aria-label="Фильтр по разделу" value={folder} onChange={e=>setFolder(e.target.value)}><option value="">Все разделы</option>{folders.map(x=><option key={x}>{x}</option>)}</select>}
-        <div className="segment">{[{icon:Grid2X2,label:"Сетка",value:false},{icon:List,label:"Список",value:true}].map(({icon:Icon,label,value})=><button key={label} title={label} aria-label={label} aria-pressed={list===value} onClick={()=>setList(value)}><Icon size={17}/></button>)}</div>
-        {!savedTab&&<CreateButton kind="folder" onClick={()=>setCreateKind("folder")}/>}</div></div>
+        <div className="shelf-toolbar">
+          <nav className="segment" aria-label="Разделы видеотеки">
+            {["Мои видео", "Сохранённые"].map((label, i) => (
+              <button
+                key={label}
+                aria-pressed={savedTab === Boolean(i)}
+                onClick={() => setSavedTab(Boolean(i))}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="toolbar-right">
+            {!savedTab && (
+              <select
+                aria-label="Фильтр по разделу"
+                value={folder}
+                onChange={(e) => setFolder(e.target.value)}
+              >
+                <option value="">Все разделы</option>
+                {folders.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            )}
+            <div className="segment">
+              {[
+                { icon: Grid2X2, label: "Сетка", value: false },
+                { icon: List, label: "Список", value: true },
+              ].map(({ icon: Icon, label, value }) => (
+                <button
+                  key={label}
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={list === value}
+                  onClick={() => setList(value)}
+                >
+                  <Icon size={17} />
+                </button>
+              ))}
+            </div>
+            {!savedTab && <CreateButton kind="folder" onClick={() => setCreateKind("folder")} />}
+          </div>
+        </div>
         <div className={list ? "studio-list" : "studio-grid"}>
           {savedTab &&
             (savedIds.size ? (
@@ -1926,7 +1670,13 @@ export default function App() {
                   </div>
                 ))
             ) : (
-              <EmptyShelf kind="saved" title="Пока нет сохранённых видео" text="Сохраняйте ролики во время просмотра, чтобы вернуться к ним позже." action="Найти видео" onClick={()=>navigate("search")}/>
+              <EmptyShelf
+                kind="saved"
+                title="Пока нет сохранённых видео"
+                text="Сохраняйте ролики во время просмотра, чтобы вернуться к ним позже."
+                action="Найти видео"
+                onClick={() => navigate("search")}
+              />
             ))}
           {!savedTab &&
             own
@@ -1937,7 +1687,7 @@ export default function App() {
                     video={{ ...v, progress: libraryProgress(v) }}
                     onOpen={() => open(v)}
                   />
-                  
+
                   <CardTools>
                     <button
                       onClick={() => {
@@ -1964,7 +1714,17 @@ export default function App() {
               ))}
         </div>
         {!savedTab && !own.some((v) => !folder || v.folder === folder) && (
-          <EmptyShelf kind="folder" title={folder?"Раздел пока пуст":"Ваша видеотека пока пуста"} text={folder?"Перенесите ролик сюда через меню на его обложке.":"Добавьте первый ролик с компьютера."} action={folder?"Все видео":"Загрузить видео"} onClick={()=>folder?setFolder(""):navigate("upload")}/>
+          <EmptyShelf
+            kind="folder"
+            title={folder ? "Раздел пока пуст" : "Ваша видеотека пока пуста"}
+            text={
+              folder
+                ? "Перенесите ролик сюда через меню на его обложке."
+                : "Добавьте первый ролик с компьютера."
+            }
+            action={folder ? "Все видео" : "Загрузить видео"}
+            onClick={() => (folder ? setFolder("") : navigate("upload"))}
+          />
         )}
       </>
     );
@@ -1977,7 +1737,6 @@ export default function App() {
               key={id}
               clip={clip}
               start={start}
-              ready={hasTranscript(clip)}
               onProgress={(time, duration) =>
                 setM((s) => {
                   const h = s.visits[s.visits.length - 1];
@@ -1993,6 +1752,8 @@ export default function App() {
               }
             />
             <PageTitle title={clip.title} subtitle={clip.category} />
+            {clip.description && <p>{clip.description}</p>}
+            {!!clip.topics?.length && <p>Темы · {clip.topics.join(", ")}</p>}
             <button className="channel-link" onClick={() => showChannel(clip.owner)}>
               {m.branding[clip.owner]?.avatar && (
                 <img className="post-avatar" src={m.branding[clip.owner].avatar} alt="" />
@@ -2038,9 +1799,13 @@ export default function App() {
                   <b>{m.accounts.find((a) => a.id === c.authorId)?.name || c.user}</b> · {c.text}{" "}
                   {c.authorId === user && (
                     <button
-                      onClick={() =>
-                        setM((s) => ({ ...s, comments: s.comments.filter((n) => n.key !== c.key) }))
-                      }
+                      onClick={async () => {
+                        try {
+                          const response = await fetch("/api/comments/" + id + "/" + encodeURIComponent(c.key!), {method: "DELETE"});
+                          if (!response.ok) throw Error();
+                          setM(s => ({...s, comments: s.comments.filter(n => n.key !== c.key || n.authorId !== user)}));
+                        } catch { setMsg("Не удалось удалить комментарий"); }
+                      }}
                     >
                       Удалить
                     </button>
@@ -2049,18 +1814,20 @@ export default function App() {
               ))}
             <form
               className="inline"
-              onSubmit={(e) => {
+              onSubmit={async e => {
                 e.preventDefault();
-                const text = String(new FormData(e.currentTarget).get("text")).trim();
-                if (text)
-                  setM((s) => ({
-                    ...s,
-                    comments: [
-                      ...s.comments,
-                      { id, authorId: user, key: crypto.randomUUID(), user: name, text },
-                    ],
-                  }));
-                e.currentTarget.reset();
+                if (user === "guest") { navigate("profile"); return; }
+                const form = e.currentTarget;
+                const text = String(new FormData(form).get("text")).trim();
+                if (!text) return;
+                try {
+                  const response = await fetch("/api/comments/" + id, {method: "POST",
+                    headers: {"Content-Type": "application/json"}, body: JSON.stringify({text})});
+                  if (!response.ok) throw Error();
+                  const comment = await response.json();
+                  setM(s => ({...s, comments: [...s.comments, comment]}));
+                  form.reset();
+                } catch { setMsg("Не удалось отправить комментарий"); }
               }}
             >
               <input name="text" required placeholder="Ваш комментарий" />
@@ -2091,10 +1858,14 @@ export default function App() {
         </div>
       </>
     );
+  else if (page === "player") body = <p>Видео недоступно.</p>;
+  else if (page === "collections" && activeGroup?.name === "Смотреть позже")
+    body = <WatchLater group={activeGroup} videos={visible} back={() => setGroup("")} open={open} update={updateGroup} />;
   else if (page === "collections" || page === "playlists")
     body = (
       <>
-        <PageTitle actions={!activeGroup&&<CreateButton kind={page} onClick={()=>setCreateKind(page)}/>}
+        <PageTitle
+          actions={!activeGroup && <CreateButton kind={page} onClick={() => setCreateKind(page)} />}
           subtitle={
             activeGroup
               ? [activeGroup.visibility, activeGroup.description].filter(Boolean).join(" · ")
@@ -2105,25 +1876,39 @@ export default function App() {
         {activeGroup ? (
           <>
             <button onClick={() => setGroup("")}>← Назад</button>
-            {(!activeGroup.items.length&&!pickVideo)?<EmptyShelf kind={page} title="Здесь пока нет видео" text="Выберите первый ролик для этой подборки." action="Добавить видео" onClick={()=>setPickVideo(true)}/>:<select ref={pickRef}
-              value=""
-              aria-label="Добавить видео"
-              onChange={(e) =>
-                updateGroup({
-                  ...activeGroup,
-                  items: [...activeGroup.items, Number(e.target.value)],
-                })
-              }
-            >
-              <option value="">Добавить видео…</option>
-              {visible
-                .filter((v) => !activeGroup.items.includes(v.id))
-                .map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.title}
-                  </option>
-                ))}
-            </select>}
+            {activeGroup.visibility !== "Приватный" && (
+              <a href={"?group=" + activeGroup.id}>Ссылка на подборку</a>
+            )}
+            {!activeGroup.items.length && !pickVideo ? (
+              <EmptyShelf
+                kind={page}
+                title="Здесь пока нет видео"
+                text="Выберите первый ролик для этой подборки."
+                action="Добавить видео"
+                onClick={() => setPickVideo(true)}
+              />
+            ) : (
+              <select
+                ref={pickRef}
+                value=""
+                aria-label="Добавить видео"
+                onChange={(e) =>
+                  updateGroup({
+                    ...activeGroup,
+                    items: [...activeGroup.items, Number(e.target.value)],
+                  })
+                }
+              >
+                <option value="">Добавить видео…</option>
+                {visible
+                  .filter((v) => !activeGroup.items.includes(v.id))
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.title}
+                    </option>
+                  ))}
+              </select>
+            )}
             {activeGroup.items.map((id, i) => {
               const v = visible.find((v) => v.id === id);
               if (!v) return null;
@@ -2158,11 +1943,29 @@ export default function App() {
           </>
         ) : (
           <>
-            {!groups.some(g=>g.kind===page)&&<EmptyShelf kind={page} title={page==="playlists"?"Плейлистов пока нет":"Коллекций пока нет"} text={page==="playlists"?"Соберите ролики и задайте порядок просмотра.":"Соберите свои и сохранённые видео по одной теме."} action={page==="playlists"?"Создать плейлист":"Создать коллекцию"} onClick={()=>setCreateKind(page)}/>}
+            {!groups.some((g) => g.kind === page) && (
+              <EmptyShelf
+                kind={page}
+                title={page === "playlists" ? "Плейлистов пока нет" : "Коллекций пока нет"}
+                text={
+                  page === "playlists"
+                    ? "Соберите ролики и задайте порядок просмотра."
+                    : "Соберите свои и сохранённые видео по одной теме."
+                }
+                action={page === "playlists" ? "Создать плейлист" : "Создать коллекцию"}
+                onClick={() => setCreateKind(page)}
+              />
+            )}
             {groups
               .filter((g) => g.kind === page)
               .map((g) => (
-                <button key={g.id} onClick={() => {setPickVideo(false);setGroup(g.id)}}>
+                <button
+                  key={g.id}
+                  onClick={() => {
+                    setPickVideo(false);
+                    setGroup(g.id);
+                  }}
+                >
                   {g.name} · {g.items.length} видео
                 </button>
               ))}
@@ -2171,11 +1974,9 @@ export default function App() {
       </>
     );
   else if (page === "search") {
-    const results = matches.filter(
-      (v) =>
-        [v.title, v.author, v.category, ...v.tags].join(" ").toLowerCase().includes(q) ||
-        (hasTranscript(v) && phrases.some((p) => p.join(" ").toLowerCase().includes(q))),
-    );
+    const hits = speech.query === q ? speech.hits : [];
+    const results = visible.filter(v => (!category || category === v.category) && (!tag || v.tags.includes(tag)) &&
+      ([v.title, v.author, v.category, ...v.tags].join(" ").toLowerCase().includes(q) || (speech.query === q && speech.ids?.includes(v.id)) || hits.some(h => h.id === v.id)));
     body = (
       <>
         <PageTitle title="Поиск" />
@@ -2215,119 +2016,33 @@ export default function App() {
             );
           })}
         </div>
+        {q && speech.query === q && speech.failed && <p role="alert">Не удалось выполнить поиск по субтитрам</p>}
         {results.length ? (
           <div className="studio-grid">
             {results.map((v) => (
               <div key={v.id}>
                 <VideoCard video={v} onOpen={() => open(v)} />
-                {q &&
-                  hasTranscript(v) &&
-                  phrases.map(
-                    (p, i) =>
-                      p.join(" ").toLowerCase().includes(q) && (
-                        <button key={i} onClick={() => open(v, i * 3)}>
-                          {clock(i * 3)} · {p[0]}
-                        </button>
-                      ),
-                  )}
+                {hits.filter(h => h.id === v.id).map((h, i) => (
+                  <button key={i} onClick={() => open(v, h.time)}>{clock(h.time)} · {h.text}</button>
+                ))}
               </div>
             ))}
           </div>
         ) : (
-          <p className="empty">Ничего не найдено</p>
+          <p className="empty">{q && speech.query !== q ? "Ищем в субтитрах…" : "Ничего не найдено"}</p>
         )}
       </>
     );
   } else if (page === "ai") {
-    const target = visible.find((v) => v.id === analysisId);
-    body = (
-      <>
-        <PageTitle
-          title="Анализ видео"
-          subtitle="Демонстрация обработки и перевода на примере тестовой расшифровки"
-        />
-        <select value={target?.id || ""} onChange={(e) => setAnalysisId(Number(e.target.value))}>
-          <option value="" disabled>
-            Выберите видео
-          </option>
-          {visible.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.title}
-            </option>
-          ))}
-        </select>
-        <p role="status">{job || "Ожидает запуска"}</p>
-        <button
-          disabled={!target || job === "В очереди" || job === "Обрабатывается"}
-          onClick={async () => {
-            let state = "В очереди";
-            try {
-              if (target?.local && !(await mediaFile(target.id))) state = "Ошибка";
-            } catch {
-              state = "Ошибка";
-            }
-            setM((s) => ({
-              ...s,
-              jobs: { ...s.jobs, [analysisId]: state },
-              notices: {
-                ...s.notices,
-                [user]: ["Анализ: " + target?.title, ...(s.notices[user] || [])],
-              },
-            }));
-          }}
-        >
-          {job === "Ошибка" ? "Повторить попытку" : "Запустить обработку"}
-        </button>
-        {job === "Обрабатывается" && (
-          <button
-            onClick={() => setM((s) => ({ ...s, jobs: { ...s.jobs, [analysisId]: "Ошибка" } }))}
-          >
-            Смоделировать ошибку
-          </button>
-        )}
-        {job === "Готово" && target && (
-          <>
-            <div className="tools">
-              {["Расшифровка", "Субтитры", "Перевод", "Содержание"].map((t) => (
-                <button key={t} onClick={() => setAiTab(t)}>
-                  {t}
-                </button>
-              ))}
-            </div>
-            <h2>{aiTab}</h2>
-            {aiTab === "Содержание" ? (
-              <p>
-                {target.category} · {target.tags.join(", ")} · Демопример о личной видеотеке.
-              </p>
-            ) : (
-              phrases.map((p, i) => (
-                <p key={i}>
-                  {clock(i * 3)} · {aiTab === "Перевод" ? p[1] : p[0]}
-                </p>
-              ))
-            )}
-            {[0, 1].map((lang) =>
-              [false, true].map((srt) => (
-                <button
-                  key={lang + String(srt)}
-                  onClick={() => {
-                    const a = document.createElement("a");
-                    a.href = URL.createObjectURL(
-                      new Blob([subtitles(lang, srt)], { type: "text/plain;charset=utf-8" }),
-                    );
-                    a.download = (lang ? "en" : "ru") + (srt ? ".srt" : ".vtt");
-                    a.click();
-                    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-                  }}
-                >
-                  {lang ? "English" : "Русский"} · {srt ? "SRT" : "VTT"} ↓
-                </button>
-              )),
-            )}
-          </>
-        )}
-      </>
-    );
+    const target = visible.find(v => v.id === analysisId);
+    body = <>
+      <PageTitle title="Анализ видео" subtitle="Расшифровка речи и перевод субтитров" />
+      <select aria-label="Видео для анализа" value={target?.id || ""} onChange={e => setAnalysisId(Number(e.target.value))}>
+        <option value="" disabled>Выберите видео</option>
+        {visible.map(v => <option value={v.id} key={v.id}>{v.title}</option>)}
+      </select>
+      {target && <Media key={target.id} clip={target} start={0} onProgress={() => {}} />}
+    </>;
   } else if (page === "history")
     body = (
       <>
@@ -2357,66 +2072,8 @@ export default function App() {
         })}
       </>
     );
-  else if (page === "analytics") {
-    const rows = m.visits.filter(
-      (h) =>
-        own.some((v) => v.id === h.id) &&
-        (!statsId || h.id === statsId) &&
-        h.date > Date.now() - period * 86400000,
-    );
-    body = (
-      <>
-        <PageTitle title="Статистика канала" />
-        <select value={statsId} onChange={(e) => setStatsId(+e.target.value)}>
-          <option value={0}>Все мои видео</option>
-          {own.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.title}
-            </option>
-          ))}
-        </select>
-        <select value={period} onChange={(e) => setPeriod(+e.target.value)}>
-          {[7, 30, 90].map((n) => (
-            <option key={n} value={n}>
-              {n} дней
-            </option>
-          ))}
-        </select>
-        <div className="row">
-          <strong>Просмотры · {rows.length}</strong>
-          <strong>Зрители · {new Set(rows.map((h) => h.user)).size}</strong>
-        </div>
-      </>
-    );
-  } else if (page === "live")
-    body = (
-      <>
-        <PageTitle title="Прямые эфиры" />
-        {!live ? (
-          <button onClick={() => setLive(true)}>Открыть демоэфир Mediary</button>
-        ) : (
-          <>
-            <video controls loop className="studio-player" src="./mediary-demo.mp4" />
-            <h2>Чат демоэфира</h2>
-            {m.chat.map((x, i) => (
-              <p key={i}>{x}</p>
-            ))}
-            <form
-              className="inline"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const t = String(new FormData(e.currentTarget).get("text")).trim();
-                if (t) setM((s) => ({ ...s, chat: [...s.chat, name + ": " + t] }));
-                e.currentTarget.reset();
-              }}
-            >
-              <input name="text" required placeholder="Сообщение" />
-              <button>Отправить</button>
-            </form>
-          </>
-        )}
-      </>
-    );
+  else if (page === "analytics") body = user === "guest" ? authForm : <ChannelStats clips={own} />;
+  else if (page === "live") body = <Live user={user} accounts={m.accounts} />;
   else {
     const subs = page === "subscriptions";
 
@@ -2428,7 +2085,7 @@ export default function App() {
     );
   }
   return (
-    <>
+    <BookmarkContext.Provider value={{ items: watchLater?.items ?? [], toggle: toggleBookmark }}>
       <Header
         onNavigate={navigate}
         avatar={m.branding[user]?.avatar}
@@ -2447,10 +2104,38 @@ export default function App() {
       <main className="min-h-screen px-4 pb-16 pt-[96px] md:px-7 lg:ml-[248px] xl:px-9">
         <div className={page === "home" ? "" : "studio"}>{body}</div>
       </main>
-      {createKind&&<CreateDialog kind={createKind} close={()=>setCreateKind(null)} save={(name,description,visibility)=>{
-        if(createKind==="folder"){if(folders.some(x=>x.toLocaleLowerCase()===name.toLocaleLowerCase()))return "Раздел с таким названием уже есть";setM(s=>({...s,folders:{...s.folders,[user]:[...(s.folders[user]||[]),name]}}));setFolder(name);setSavedTab(false)}
-        else{const id=crypto.randomUUID();const g={id,name,description,visibility,items:[],kind:createKind,owner:user};setM(s=>({...s,groups:[...s.groups,g]}));setPickVideo(false);setGroup(id)}
-      }}/>}
+      {createKind && (
+        <CreateDialog
+          kind={createKind}
+          close={() => setCreateKind(null)}
+          save={(name, description, visibility) => {
+            if (createKind === "folder") {
+              if (folders.some((x) => x.toLocaleLowerCase() === name.toLocaleLowerCase()))
+                return "Раздел с таким названием уже есть";
+              setM((s) => ({
+                ...s,
+                folders: { ...s.folders, [user]: [...(s.folders[user] || []), name] },
+              }));
+              setFolder(name);
+              setSavedTab(false);
+            } else {
+              const id = crypto.randomUUID();
+              const g = {
+                id,
+                name,
+                description,
+                visibility,
+                items: [],
+                kind: createKind,
+                owner: user,
+              };
+              setM((s) => ({ ...s, groups: [...s.groups, g] }));
+              setPickVideo(false);
+              setGroup(id);
+            }
+          }}
+        />
+      )}
       {remove && (
         <div className="confirm studio" role="alertdialog">
           <div>
@@ -2466,12 +2151,6 @@ export default function App() {
                     items: g.items.filter((id) => id !== remove.id),
                   })),
                 }));
-                if (remove.local)
-                  filesDb().then((db) => {
-                    const tx = db.transaction("files", "readwrite");
-                    tx.objectStore("files").delete(remove.id);
-                    tx.oncomplete = () => db.close();
-                  });
                 setRemove(null);
               }}
             >
@@ -2485,6 +2164,6 @@ export default function App() {
           {msg}
         </div>
       )}
-    </>
+    </BookmarkContext.Provider>
   );
 }

@@ -33,3 +33,40 @@ export async function recognizeCaptions(file: Blob) {
     worker.terminate();
   }
 }
+
+const processing = new Map<string, Promise<string>>();
+let queue = Promise.resolve();
+function captionsFor(source: string, upload?: File): Promise<string> {
+  const existing = processing.get(source);
+  if (existing) return existing;
+  const task = queue.then(async () => {
+    const cache = await caches.open("mediary-auto-captions-v1");
+    const cached = await cache.match(source);
+    if (cached) return cached.text();
+    let file: Blob;
+    if (upload) file = upload;
+    else {
+      const response = await fetch(source);
+      if (!response.ok) throw Error("Видео недоступно");
+      file = await response.blob();
+    }
+    const text = await recognizeCaptions(file);
+    await cache.put(source, new Response(text));
+    return text;
+  }).finally(() => processing.delete(source));
+  queue = task.then(() => {}, () => {});
+  processing.set(source, task);
+  return task;
+}
+
+function isUploaded(source: string) {
+  return /^\/api\/media\/\d+$/.test(source);
+}
+
+export async function loadCaptions(source: string, lang = "ru"): Promise<string | null> {
+  if (!isUploaded(source)) return captionsFor(source);
+  const response = await fetch(source + "/captions?lang=" + encodeURIComponent(lang), { cache: "no-store" });
+  if (response.status === 204) return null;
+  if (!response.ok) throw Error("Не удалось загрузить субтитры");
+  return response.text();
+}

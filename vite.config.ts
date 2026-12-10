@@ -35,6 +35,10 @@ export default defineConfig(({ mode }) => {
       host: process.env.FIGMA_DEV_SERVER_HOST || "0.0.0.0",
       port: parseInt(process.env.PORT || "8443"),
       strictPort: true,
+      proxy: {
+        "/api": process.env.MEDIARY_GATEWAY || "http://127.0.0.1:8098",
+        "/stream": process.env.MEDIARY_GATEWAY || "http://127.0.0.1:8098",
+      },
       watch: {
         ignored: ["**/.figma/**"],
       },

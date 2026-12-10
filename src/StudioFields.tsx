@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Upload, MoreHorizontal, X, Plus } from "lucide-react";
 import type { Chapter } from "./videoDetails";
 
@@ -57,11 +57,15 @@ export function DropZone({
 }
 
 export function Metadata({
+  assetId, description = "", topics = [],
   title = "",
   tags = [],
   category = "",
   chapters = [],
 }: {
+  assetId?: () => Promise<number>;
+  description?: string;
+  topics?: string[];
   title?: string;
   tags?: string[];
   category?: string;
@@ -80,6 +84,37 @@ export function Metadata({
       name: c.title,
     })),
   );
+  const [summary, setSummary] = useState(description);
+  const [subjects, setSubjects] = useState(topics.join(", "));
+  const [status, setStatus] = useState("");
+  const [proposal, setProposal] = useState<{description:string; topics:string[]; tags:string[]}>();
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  async function suggest() {
+    if (!assetId || controller.current) return;
+    const request = new AbortController();
+    controller.current = request;
+    try {
+      setStatus("Подготавливаем видео…");
+      const id = await assetId();
+      for (let i = 0; i < 180 && !request.signal.aborted; i++) {
+        setStatus(i ? "Ожидаем расшифровку и анализ…" : "Анализируем расшифровку…");
+        const response = await fetch("/api/media/" + id + "/suggestions", {method:"POST", signal:request.signal});
+        if (response.status === 202) {
+          await new Promise(resolve => setTimeout(resolve, 5000));
+          continue;
+        }
+        if (response.status === 204) {setStatus("В видео не обнаружена речь."); return;}
+        if (!response.ok) throw Error();
+        setProposal(await response.json());
+        setStatus("");
+        return;
+      }
+      if (!request.signal.aborted) setStatus("Обработка продолжается. Попробуйте позднее.");
+    } catch {
+      if (!request.signal.aborted) setStatus("Анализ недоступен. Можно повторить или заполнить поля вручную.");
+    } finally {controller.current = null;}
+  }
   const nextFocus = useRef("");
   function add() {
     const id = crypto.randomUUID();
@@ -92,6 +127,18 @@ export function Metadata({
   }
   return (
     <div className="meta-fields">
+      {assetId && <button type="button" disabled={!!controller.current} onClick={suggest}>Предложить по расшифровке</button>}
+      {status && <p role="status">{status}</p>}
+      {proposal && <section>
+        <strong>Предложение модели</strong><p>{proposal.description}</p>
+        <p>Темы · {proposal.topics.join(", ")}</p><p>Теги · {proposal.tags.join(", ")}</p>
+        <button type="button" onClick={() => {
+          setSummary(proposal.description); setSubjects(proposal.topics.join(", "));
+          setChips([...new Set([...chips, ...proposal.tags])]); setProposal(undefined);
+        }}>Применить к черновику</button>
+      </section>}
+      <label>Описание<textarea name="description" maxLength={2000} value={summary} onChange={e => setSummary(e.target.value)} /></label>
+      <label>Темы через запятую<input name="topics" value={subjects} onChange={e => setSubjects(e.target.value)} /></label>
       <label>
         <span>
           Название <small>{name.length}/100</small>
