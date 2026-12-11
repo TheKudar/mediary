@@ -3,7 +3,8 @@ import Transcript from "./Transcript";
 import { loadCaptions } from "./captions";
 import { useLibrary } from "./useLibrary";
 import type { VideoItem, Clip, Group, ServerState } from "./libraryTypes";
-import ChannelStats from "./ChannelStats";
+import { studioUrl } from "./siteUrls";
+import { usePlaybackAnalytics } from "./usePlaybackAnalytics";
 import Live from "./Live";
 import { CreateDialog, CreateButton, EmptyShelf, type CreateKind } from "./LibraryControls";
 import { DropZone, Metadata, CardTools } from "./StudioFields";
@@ -626,7 +627,7 @@ function Media({
   const ref = useRef<HTMLVideoElement>(null);
   const src = clip.source || "./mediary-demo.mp4";
   const [error, setError] = useState("");
-  const counted = useRef(false);
+  const playback = usePlaybackAnalytics(clip.id, ref);
   const [quality, setQuality] = useState("original");
   const resume = useRef(start);
   const [transcript, setTranscript] = useState("");
@@ -668,11 +669,14 @@ function Media({
         ref={ref}
         controls
         src={src ? src + (quality === "480" ? "?quality=480" : "") : undefined}
-        onPlaying={() => {
-          if (!counted.current) {
-            counted.current = true;
-            void fetch("/api/views/" + clip.id, { method: "POST" }).catch(() => {});
-          }
+        onPlaying={playback.start}
+        onPause={(event) => {
+          playback.update(event.currentTarget);
+          playback.flush();
+        }}
+        onEnded={(event) => {
+          playback.update(event.currentTarget);
+          playback.flush();
         }}
         className="studio-player"
         onError={() => setError("Браузер не смог воспроизвести файл")}
@@ -682,6 +686,7 @@ function Media({
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
           setCurrent(v.currentTime);
+          playback.update(v);
           if (Number.isFinite(v.duration)) onProgress(v.currentTime, v.duration);
         }}
       >
@@ -756,8 +761,9 @@ export default function App({ state }: { state: ServerState }) {
   const user = state.user;
   const account = m.accounts.find((a) => a.id === user);
   const name = account?.name || (user === demo ? "Демоавтор" : "Гость");
+  const entry = new URLSearchParams(location.search);
   const [page, setPage] = useState<Page>(
-      new URLSearchParams(location.search).has("video") ? "player" : "home",
+      entry.has("video") ? "player" : entry.has("register") ? "profile" : "home",
     ),
     [theme, setTheme] = useState(() =>
       localStorage.getItem("mediary.theme") === "light" ? "light" : "dark",
@@ -768,13 +774,13 @@ export default function App({ state }: { state: ServerState }) {
     [query, setQuery] = useState(""),
     [menu, setMenu] = useState(false),
     [bell, setBell] = useState(false);
-  const [id, setId] = useState(Number(new URLSearchParams(location.search).get("video")) || 1),
+  const [id, setId] = useState(Number(entry.get("video")) || 1),
     [start, setStart] = useState(0),
     [group, setGroup] = useState(""),
     [folder, setFolder] = useState(""),
     [category, setCategory] = useState(""),
     [tag, setTag] = useState(""),
-    [auth, setAuth] = useState("login"),
+    [auth, setAuth] = useState(entry.has("register") ? "register" : "login"),
     [analysisId, setAnalysisId] = useState(1),
     [list, setList] = useState(false);
   const [step, setStep] = useState(1),
@@ -812,6 +818,10 @@ export default function App({ state }: { state: ServerState }) {
     return () => clearTimeout(t);
   }, [msg]);
   const navigate = (p: Page) => {
+    if (p === "analytics") {
+      location.assign(studioUrl());
+      return;
+    }
     if (p !== "player") window.history.replaceState(null, "", location.pathname);
     if (
       user === "guest" &&
@@ -822,7 +832,6 @@ export default function App({ state }: { state: ServerState }) {
         "playlists",
         "subscriptions",
         "history",
-        "analytics",
       ].includes(p)
     )
       p = "profile";
@@ -2072,7 +2081,6 @@ export default function App({ state }: { state: ServerState }) {
         })}
       </>
     );
-  else if (page === "analytics") body = user === "guest" ? authForm : <ChannelStats clips={own} />;
   else if (page === "live") body = <Live user={user} accounts={m.accounts} />;
   else {
     const subs = page === "subscriptions";

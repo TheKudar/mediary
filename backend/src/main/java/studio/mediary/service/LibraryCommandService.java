@@ -40,6 +40,35 @@ public class LibraryCommandService {
     }
 
     @Transactional
+    public void saveStudioClip(long clipId, ObjectNode fields, UUID memberId) {
+        var member = db.queryForMap("select name,version,doc::text as data from member where id=? for update",
+                memberId);
+        var document = documents.read((String) member.get("data"));
+        for (String field : List.of("groups", "clips", "comments", "posts", "visits",
+                "likes", "dislikes", "saved", "follows", "interests", "folderList")) {
+            if (!document.has(field)) document.putArray(field);
+        }
+        if (!document.has("brand")) document.putObject("brand");
+        var clips = document.withArray("clips");
+        ObjectNode target = null;
+        for (var clip : clips) {
+            if (clip.path("id").asLong() == clipId) {
+                target = (ObjectNode) clip;
+                break;
+            }
+        }
+        if (target == null) {
+            target = clips.insertObject(0).put("id", clipId).put("folder", "").put("views", "0 просмотров");
+        }
+        for (String field : List.of("title", "description", "category", "image", "coverMode", "seconds",
+                "duration", "date", "privacy", "invites", "topics", "tags", "chapters")) {
+            if (fields.has(field)) target.set(field, fields.get(field));
+        }
+        save(new LibraryUpdate((String) member.get("name"), ((Number) member.get("version")).longValue(),
+                document), memberId);
+    }
+
+    @Transactional
     public Map<String, Long> save(LibraryUpdate update, UUID memberId) {
         long version = update.version();
         var previous =

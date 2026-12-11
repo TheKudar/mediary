@@ -5,6 +5,7 @@ import static studio.mediary.security.SessionAccess.required;
 import static studio.mediary.security.SessionAccess.user;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import jakarta.servlet.http.HttpSession;
 
@@ -52,6 +53,11 @@ public class LibraryController {
     @PutMapping("/api/library")
     Map<String, Long> save(@RequestBody LibraryUpdate update, HttpSession session) {
         return commands.save(update, required(session));
+    }
+
+    @PutMapping("/api/studio/clips/{id}")
+    void saveStudioClip(@PathVariable long id, @RequestBody ObjectNode fields, HttpSession session) {
+        commands.saveStudioClip(id, fields, required(session));
     }
 
     @GetMapping("/api/groups/{id}")

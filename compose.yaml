@@ -12,8 +12,11 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
-      args: {VITE_RTMP_PORT: "${RTMP_PORT:-1936}"}
-    ports: ["${MEDIARY_PORT:-8098}:80"]
+      args:
+        VITE_RTMP_PORT: "${RTMP_PORT:-1936}"
+        VITE_STUDIO_URL: "${STUDIO_PUBLIC_URL:-}"
+        VITE_MEDIARY_URL: "${MEDIARY_PUBLIC_URL:-}"
+    ports: ["${MEDIARY_PORT:-8098}:80", "${STUDIO_PORT:-8099}:81"]
     depends_on: [api, users, search, recommendations, comments, live]
   api:
     <<: *java

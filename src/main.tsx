@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import Analytics from "./analytics/Analytics";
+import { studioUrl } from "./siteUrls";
 import type { ServerState } from "./libraryTypes";
 import "./index.css";
 
@@ -28,17 +28,14 @@ function Platform() {
 }
 
 function Root() {
-  const standalone = location.pathname.endsWith("Mediary-Studio.html");
-  const [studio, setStudio] = useState(standalone || location.hash === "#studio");
   useEffect(() => {
-    const change = () => setStudio(standalone || location.hash === "#studio");
+    const change = () => {
+      if (location.hash === "#studio") location.replace(studioUrl());
+    };
+    change();
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
-  }, [standalone]);
-  if (studio) return <Analytics back={() => {
-    if (standalone) location.assign("./Mediary-preview.html");
-    else location.hash = "";
-  }} />;
+  }, []);
   return <Platform />;
 }
 ReactDOM.createRoot(document.getElementById("root")!).render(<Root />);
