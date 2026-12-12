@@ -1,11 +1,19 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { Eye, Play, Radio } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Account } from "./libraryTypes";
 
 type RankedStream = { channel: string; viewers: number; startedAt: string };
+const StreamContext = createContext<{ active: RankedStream[] | null; failed: boolean }>({
+  active: null,
+  failed: false,
+});
+
+export function useStreams() {
+  return useContext(StreamContext);
+}
 const plurals = new Intl.PluralRules("ru");
-function viewerLabel(count: number) {
+export function viewerLabel(count: number) {
   const form = plurals.select(count);
   return count + " " + (form === "one" ? "зритель" : form === "few" ? "зрителя" : "зрителей");
 }
@@ -36,7 +44,7 @@ export function FeedTabs({ accounts, children }: { accounts: Account[]; children
   );
 }
 
-function LiveCover({ stream, compact }: { stream: RankedStream; compact: boolean }) {
+export function StreamImage({ stream }: { stream: RankedStream }) {
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(Date.now);
   useEffect(() => {
@@ -46,20 +54,24 @@ function LiveCover({ stream, compact }: { stream: RankedStream; compact: boolean
   const url =
     "/api/live/" + stream.channel + "/cover.jpg?startedAt=" + encodeURIComponent(stream.startedAt);
   return (
-    <div
-      className={`thumb-wrap aspect-video bg-[var(--surface-2)] ${compact ? "related-thumb" : ""}`}
-    >
+    <img
+      src={url + "&v=" + version}
+      alt=""
+      loading="lazy"
+      onLoad={() => setFailed(false)}
+      onError={() => setFailed(true)}
+      className={`relative transition duration-500 group-hover:scale-[1.035] ${failed ? "opacity-0" : ""}`}
+    />
+  );
+}
+
+function LiveCover({ stream, compact }: { stream: RankedStream; compact: boolean }) {
+  return (
+    <div className={`thumb-wrap aspect-video bg-[var(--surface-2)] ${compact ? "related-thumb" : ""}`}>
       <span className="absolute inset-0 grid place-items-center text-[var(--muted)]">
         <Radio size={compact ? 20 : 32} aria-hidden="true" />
       </span>
-      <img
-        src={url + "&v=" + version}
-        alt=""
-        loading="lazy"
-        onLoad={() => setFailed(false)}
-        onError={() => setFailed(true)}
-        className={`relative transition duration-500 group-hover:scale-[1.035] ${failed ? "opacity-0" : ""}`}
-      />
+      <StreamImage stream={stream} />
       {!compact && (
         <>
           <span className="absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded bg-red-600 px-2 py-1 text-[11px] font-semibold leading-none text-white">
@@ -93,10 +105,7 @@ function StreamCard({
   const cover = <LiveCover stream={stream} compact={compact} />;
   if (compact)
     return (
-      <a
-        href={href}
-        className="group flex items-center gap-3 border-t border-[var(--border)] py-2.5"
-      >
+      <a href={href} className="group flex items-center gap-3 border-t border-[var(--border)] py-2.5">
         {cover}
         <span className="min-w-0">
           <strong className="block truncate">{name}</strong>
@@ -117,7 +126,7 @@ function StreamCard({
     <article className="group min-w-0">
       <a href={href} className="block h-full">
         {cover}
-        <div className="mt-3 flex gap-2.5 [.home-video-grid_&]:mx-3">
+        <div className="mt-3 flex gap-2.5">
           <span
             aria-hidden="true"
             className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-[var(--surface-3)] text-[10px] font-bold"
@@ -134,17 +143,7 @@ function StreamCard({
   );
 }
 
-export default function LiveRecommendations({
-  accounts,
-  limit,
-  standalone = false,
-  compact = false,
-}: {
-  accounts: Account[];
-  limit?: number;
-  standalone?: boolean;
-  compact?: boolean;
-}) {
+export function StreamProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<RankedStream[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -179,6 +178,21 @@ export default function LiveRecommendations({
     };
   }, []);
 
+  return <StreamContext.Provider value={{ active, failed }}>{children}</StreamContext.Provider>;
+}
+
+export default function LiveRecommendations({
+  accounts,
+  limit,
+  standalone = false,
+  compact = false,
+}: {
+  accounts: Account[];
+  limit?: number;
+  standalone?: boolean;
+  compact?: boolean;
+}) {
+  const { active, failed } = useStreams();
   const names = new Map(accounts.map((account) => [account.id, account.name]));
   const channels = active?.filter((stream) => names.has(stream.channel)).slice(0, limit);
   if (!channels?.length)

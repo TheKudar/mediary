@@ -1,0 +1,60 @@
+@import "@fontsource-variable/inter/index.css";
+
+:root {
+  color-scheme: dark;
+  --mono: "Inter Variable", Arial, sans-serif;
+  --bg: #090b0e;
+  --surface: #121518;
+  --surface-2: #1b1e22;
+  --surface-3: #30343a;
+  --header: #0c0e11;
+  --border: #282c30;
+  --text: #f7f8f8;
+  --muted: #a4a9b0;
+  --accent: #61fa29;
+  --accent-text: #61fa29;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f8f9;
+  --surface: #fff;
+  --surface-2: #eff1f3;
+  --surface-3: #dce1e5;
+  --header: #fff;
+  --border: #d9dfe2;
+  --text: #121619;
+  --muted: #535c65;
+  --accent-text: #247a06;
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 25px;
+  line-height: 1;
+  letter-spacing: -0.065em;
+  font-weight: 900;
+}
+.brand-mark {
+  display: inline-block;
+  width: 32px;
+  height: 25px;
+  background: var(--accent-text);
+  clip-path: polygon(
+    0 100%,
+    0 0,
+    23% 0,
+    50% 40%,
+    77% 0,
+    100% 0,
+    100% 100%,
+    76% 100%,
+    76% 44%,
+    50% 81%,
+    24% 44%,
+    24% 100%
+  );
+}
