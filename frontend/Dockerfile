@@ -9,6 +9,7 @@ COPY src src
 COPY studio studio
 COPY public public
 ARG VITE_RTMP_PORT=1936
+ARG VITE_RTMP_URL
 ARG VITE_STUDIO_URL
 ARG VITE_MEDIARY_URL
 RUN pnpm run build && pnpm run build:studio

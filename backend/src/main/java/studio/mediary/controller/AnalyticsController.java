@@ -2,6 +2,7 @@ package studio.mediary.controller;
 
 import static studio.mediary.security.SessionAccess.required;
 import static studio.mediary.security.SessionAccess.user;
+import static studio.mediary.security.SessionAccess.viewer;
 import static studio.mediary.security.SessionAccess.check;
 
 import jakarta.servlet.http.HttpSession;
@@ -20,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 
@@ -58,16 +58,6 @@ public class AnalyticsController {
                        duration_seconds=greatest(duration_seconds, ?)
                 where id=? and asset=? and viewer=? and created >= now()-interval '7 days'
                 """, data.seconds(), data.duration(), play, id, viewer(session)) == 1, HttpStatus.NOT_FOUND);
-    }
-
-    private String viewer(HttpSession session) {
-        String viewer = Objects.toString(user(session), null);
-        if (viewer == null) {
-            if (session.getAttribute("viewer") == null)
-                session.setAttribute("viewer", UUID.randomUUID().toString());
-            viewer = (String) session.getAttribute("viewer");
-        }
-        return viewer;
     }
 
     @GetMapping("/api/stats")

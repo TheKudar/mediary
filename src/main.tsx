@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { StreamProvider } from "./LiveRecommendations";
 import { studioUrl } from "./siteUrls";
 import type { ServerState } from "./libraryTypes";
 import "./index.css";
@@ -19,7 +20,7 @@ function Platform() {
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [attempt]);
-  if (state) return <App state={state} />;
+  if (state) return <StreamProvider><App state={state} /></StreamProvider>;
   if (failed) return <main role="alert">Не удалось загрузить платформу. <button onClick={() => {
     setFailed(false);
     setAttempt(value => value + 1);

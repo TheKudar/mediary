@@ -6,6 +6,7 @@ import type { VideoItem, Clip, Group, ServerState } from "./libraryTypes";
 import { studioUrl } from "./siteUrls";
 import { usePlaybackAnalytics } from "./usePlaybackAnalytics";
 import Live from "./Live";
+import LiveRecommendations, { FeedTabs, StreamImage, useStreams, viewerLabel } from "./LiveRecommendations";
 import { CreateDialog, CreateButton, EmptyShelf, type CreateKind } from "./LibraryControls";
 import { DropZone, Metadata, CardTools } from "./StudioFields";
 import { inspectVideo, imageCover, parseChapters, type Chapter } from "./videoDetails";
@@ -13,6 +14,10 @@ import { createContext, useContext, useEffect, useRef, useState, type ComponentT
 import {
   Activity,
   Airplay,
+  Atom,
+  ChefHat,
+  GraduationCap,
+  Palette,
   BarChart3,
   Bell,
   Bookmark,
@@ -22,6 +27,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Compass,
   Copy,
   Download,
   Eye,
@@ -91,76 +97,22 @@ type Page =
 
 const navTop: [Page, string, ComponentType<{ size?: number; strokeWidth?: number }>][] = [
   ["home", "Главная", Home],
-  ["recommended", "Для вас", Sparkles],
-  ["subscriptions", "Подписки", Users],
-  ["history", "История просмотров", History],
+  ["recommended", "Для вас", Compass],
+  ["live", "Прямые эфиры", Radio],
+  ["subscriptions", "Подписки", Heart],
 ];
-const navLibrary: [Page, string, ComponentType<{ size?: number; strokeWidth?: number }>][] = [
+const navLibrary: typeof navTop = [
   ["library", "Видеотека", Library],
+  ["history", "История просмотров", History],
   ["collections", "Коллекции", Folder],
   ["playlists", "Плейлисты", PlaySquare],
 ];
-const navBottom: [Page, string, ComponentType<{ size?: number; strokeWidth?: number }>][] = [
-  ["live", "Прямые эфиры", Radio],
+const navBottom: typeof navTop = [
+  ["upload", "Загрузить видео", Upload],
   ["analytics", "Студия автора", BarChart3],
+  ["ai", "ИИ-анализ", Sparkles],
   ["settings", "Настройки", Settings],
 ];
-
-function Button({
-  children,
-  onClick,
-  variant = "primary",
-  className = "",
-  type = "button",
-  disabled = false,
-}: {
-  children: React.ReactNode;
-  onClick?: () => void;
-  variant?: "primary" | "secondary" | "ghost" | "danger";
-  className?: string;
-  type?: "button" | "submit";
-  disabled?: boolean;
-}) {
-  const styles = {
-    primary: "bg-[var(--text)] text-[var(--bg)] hover:opacity-85 ",
-    secondary:
-      "bg-[var(--surface-2)] text-[var(--text)] border border-[var(--border)] hover:bg-[var(--surface-3)]",
-    ghost: "text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
-    danger: "bg-red-500/12 text-red-400 hover:bg-red-500/20",
-  };
-  return (
-    <button
-      type={type}
-      disabled={disabled}
-      onClick={onClick}
-      className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]} ${className}`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Badge({
-  children,
-  tone = "neutral",
-}: {
-  children: React.ReactNode;
-  tone?: "neutral" | "violet" | "green" | "orange";
-}) {
-  const tones = {
-    neutral: "bg-[var(--surface-3)] text-[var(--muted)]",
-    violet: "bg-[var(--surface-2)] text-[var(--text)]",
-    green: "bg-emerald-500/15 text-emerald-400",
-    orange: "bg-orange-500/15 text-orange-400",
-  };
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${tones[tone]}`}
-    >
-      {children}
-    </span>
-  );
-}
 
 function Header({
   onNavigate,
@@ -174,7 +126,9 @@ function Header({
   notificationsOpen,
   setNotificationsOpen,
   menuOpen,
-  setMenuOpen,
+  toggleMenu,
+  guest,
+  authenticate,
 }: {
   onNavigate: (p: Page) => void;
   query: string;
@@ -187,97 +141,121 @@ function Header({
   notificationsOpen: boolean;
   setNotificationsOpen: (v: boolean) => void;
   menuOpen: boolean;
-  setMenuOpen: (v: boolean) => void;
+  toggleMenu: () => void;
+  guest: boolean;
+  authenticate: (register: boolean) => void;
 }) {
+  const [searchOpen, setSearchOpen] = useState(false);
   return (
-    <header className="fixed inset-x-0 top-0 z-40 flex h-[72px] items-center border-b border-[var(--border)] bg-[color:var(--header)] px-4  md:px-6">
-      <div className="flex md:w-[240px] shrink-0 items-center gap-3">
-        <button
-          aria-label={menuOpen ? "Закрыть меню" : "Открыть меню"}
-          onClick={() => setMenuOpen(!menuOpen)}
-          className="icon-btn lg:hidden"
-        >
-          <Menu size={20} />
+    <header className={`site-header ${searchOpen ? "search-open" : ""}`}>
+      <div className="flex items-center gap-3">
+        <button aria-label="Меню" aria-expanded={menuOpen} onClick={toggleMenu} className="action-glyph">
+          <Menu size={21} strokeWidth={2.4} />
         </button>
-        <button onClick={() => onNavigate("home")} className="flex items-center gap-2.5">
-          <span className="brand-mark grid h-9 w-9 place-items-center rounded-xl bg-[var(--text)] text-[var(--bg)] ">
-            <Play size={17} fill="currentColor" />
-          </span>
-          <span className="text-[25px] font-semibold tracking-[-.06em]">Mediary</span>
+        <button onClick={() => onNavigate("home")} className="wordmark">
+          <span className="brand-mark" aria-hidden="true" />
+          Mediary
         </button>
       </div>
       <form
+        className="top-search"
         onSubmit={(e) => {
           e.preventDefault();
+          setSearchOpen(false);
           onNavigate("search");
         }}
-        className="mx-auto hidden w-full max-w-[620px] md:block"
       >
-        <div className="flex h-11 items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 transition focus-within:border-[var(--muted)]  ">
-          <button type="submit" className="action-glyph" aria-label="Поиск" title="Поиск">
-            <Search size={19} aria-hidden="true" />
+        <button type="submit" className="action-glyph" aria-label="Найти">
+          <Search size={18} />
+        </button>
+        <input
+          aria-label="Поисковый запрос"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Поиск"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setSearchOpen(false);
+          }}
+        />
+        {searchOpen && (
+          <button
+            type="button"
+            className="action-glyph"
+            aria-label="Закрыть поиск"
+            onClick={() => setSearchOpen(false)}
+          >
+            <X size={18} />
           </button>
-          <input
-            aria-label="Поисковый запрос"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--muted)]"
-            placeholder="Поиск видео, авторов и фраз из транскрипций"
-          />
-        </div>
+        )}
       </form>
-      <div className="ml-auto flex w-auto items-center justify-end gap-1.5 lg:w-[300px]">
-        <Button onClick={() => onNavigate("upload")} className="hidden sm:inline-flex">
-          <Upload size={17} />
-          Загрузить
-        </Button>
+      <div className="header-actions">
         <button
           className="action-glyph mobile-lookup"
           aria-label="Поиск"
-          title="Поиск"
-          onClick={() => onNavigate("search")}
+          onClick={() => {
+            setSearchOpen(true);
+            requestAnimationFrame(() =>
+              document.querySelector<HTMLInputElement>(".top-search input")?.focus(),
+            );
+          }}
         >
-          <Search size={20} aria-hidden="true" />
+          <Search size={19} />
         </button>
-        <button
-          className="action-glyph ai-glyph"
-          aria-label="ИИ-анализ"
-          title="ИИ-анализ"
-          onClick={() => onNavigate("ai")}
-        >
-          <Sparkles size={20} aria-hidden="true" />
-        </button>
-        <button aria-label="Сменить тему" onClick={toggleTheme} className="icon-btn">
+        <button aria-label="Сменить тему" onClick={toggleTheme} className="action-glyph theme-switch">
           {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
         </button>
-        <div className="relative">
-          <button
-            aria-label="Уведомления"
-            onClick={() => setNotificationsOpen(!notificationsOpen)}
-            className="icon-btn relative"
-          >
-            <Bell size={19} />
-            <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--muted)] ring-2 ring-[var(--header)]" />
-          </button>
-          {notificationsOpen && (
-            <div className="notice-box">
-              <strong>Уведомления</strong>
-              {notices.length ? (
-                notices.map((n, i) => <p key={i}>{n}</p>)
-              ) : (
-                <p>Новых уведомлений нет</p>
+        {guest ? (
+          <>
+            <button className="sign-in" onClick={() => authenticate(false)}>
+              Вход
+            </button>
+            <button className="green-button register" onClick={() => authenticate(true)}>
+              Регистрация
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              className="green-button upload-action"
+              aria-label="Загрузить видео"
+              onClick={() => onNavigate("upload")}
+            >
+              <Upload size={16} />
+              <span>Загрузить</span>
+            </button>
+            <div className="relative">
+              <button
+                aria-label="Уведомления"
+                aria-expanded={notificationsOpen}
+                onClick={() => setNotificationsOpen(!notificationsOpen)}
+                className="action-glyph relative"
+              >
+                <Bell size={19} />
+                {notices.length > 0 && (
+                  <span className="absolute right-1 top-1 size-2 rounded-full bg-[var(--accent)]" />
+                )}
+              </button>
+              {notificationsOpen && (
+                <div className="notice-box">
+                  <strong>Уведомления</strong>
+                  {notices.length ? (
+                    notices.map((n, i) => <p key={i}>{n}</p>)
+                  ) : (
+                    <p>Новых уведомлений нет</p>
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
-        <button
-          aria-label="Личный кабинет"
-          title="Личный кабинет"
-          onClick={() => onNavigate("profile")}
-          className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-[var(--surface-3)] text-xs font-bold text-white "
-        >
-          {avatar ? <img className="channel-mini" src={avatar} alt="" /> : initials}
-        </button>
+            <button
+              aria-label="Личный кабинет"
+              title="Личный кабинет"
+              onClick={() => onNavigate("profile")}
+              className="user-bubble"
+            >
+              {avatar ? <img className="channel-mini" src={avatar} alt="" /> : initials}
+            </button>
+          </>
+        )}
       </div>
     </header>
   );
@@ -288,25 +266,42 @@ function Sidebar({
   onNavigate,
   open,
   close,
+  model,
+  videos,
+  showChannel,
 }: {
   page: Page;
   onNavigate: (p: Page) => void;
   open: boolean;
   close: () => void;
+  model: ServerState["model"];
+  videos: Clip[];
+  showChannel: (id: string) => void;
 }) {
+  const { active } = useStreams();
+  const live = new Map(active?.map((stream) => [stream.channel, stream.viewers]));
+  const channels = new Map<string, { name: string; category: string }>();
+  for (const stream of active || []) {
+    const author = model.accounts.find((a) => a.id === stream.channel);
+    if (author) channels.set(author.id, { name: author.name, category: "В эфире" });
+  }
+  for (const video of videos) {
+    if (!channels.has(video.owner))
+      channels.set(video.owner, { name: video.author, category: video.category });
+  }
   const section = (items: typeof navTop) =>
     items.map(([id, label, Icon]) => (
       <button
         key={id}
-        onClick={() => {
-          onNavigate(id);
-          close();
-        }}
+        onClick={() => onNavigate(id)}
+        title={label}
+        aria-label={label}
+        aria-current={page === id ? "page" : undefined}
         className={`sidebar-link ${page === id ? "active" : ""}`}
       >
-        <Icon size={19} strokeWidth={page === id ? 2.3 : 1.8} />
+        <Icon size={19} strokeWidth={page === id ? 2.4 : 2} />
         <span>{label}</span>
-        {id === "live" && <span className="ml-auto h-2 w-2 rounded-full bg-[var(--accent)]" />}
+        {id === "live" && !!live.size && <span className="online-marker" />}
       </button>
     ));
   return (
@@ -318,17 +313,55 @@ function Sidebar({
           aria-label="Закрыть меню"
         />
       )}
-      <aside
-        className={`fixed bottom-0 left-0 top-[72px] z-40 flex w-[248px] flex-col border-r border-[var(--border)] bg-[var(--bg)] p-3 transition-transform lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}
-      >
-        <nav className="space-y-1">{section(navTop)}</nav>
-        <div className="my-3 border-t border-[var(--border)]" />
-        <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[.14em] text-[var(--muted)]">
-          Личное
-        </p>
-        <nav className="space-y-1">{section(navLibrary)}</nav>
-        <div className="my-3 border-t border-[var(--border)]" />
-        <nav className="space-y-1">{section(navBottom)}</nav>
+      <aside className={`site-sidebar ${open ? "is-open" : ""}`}>
+        <nav>{section(navTop)}</nav>
+        {!!channels.size && (
+          <section className="side-channels">
+            <h2>Рекомендуемые каналы</h2>
+            {Array.from(channels)
+              .slice(0, 6)
+              .map(([id, info]) => {
+                const avatar = model.branding[id]?.avatar;
+                const viewers = live.get(id);
+                return (
+                  <button
+                    key={id}
+                    title={info.name}
+                    aria-label={info.name}
+                    onClick={() => {
+                      if (viewers !== undefined) location.assign("?live=" + encodeURIComponent(id));
+                      else showChannel(id);
+                    }}
+                  >
+                    <span className="user-bubble">
+                      {avatar ? (
+                        <img src={avatar} alt="" className="channel-mini" />
+                      ) : id === "Mediary Studio" ? (
+                        <span className="brand-mark" />
+                      ) : (
+                        info.name[0]
+                      )}
+                    </span>
+                    <span className="channel-identity">
+                      <strong>{info.name}</strong>
+                      <small>{info.category}</small>
+                    </span>
+                    {viewers !== undefined && (
+                      <span className="viewer-count">
+                        <i className="online-marker" />
+                        {viewers}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+          </section>
+        )}
+        <nav>
+          <h2>Медиатека</h2>
+          {section(navLibrary)}
+        </nav>
+        <nav>{section(navBottom)}</nav>
       </aside>
     </>
   );
@@ -463,126 +496,300 @@ function PageTitle({
   );
 }
 
+const categoryArt = [
+  "Архитектура",
+  "Природа",
+  "Игры",
+  "Музыка",
+  "Путешествия",
+  "Спорт",
+  "Кино",
+  "Технологии",
+];
+
+const topicIcons: Record<string, typeof Atom> = {
+  Наука: Atom,
+  Обучение: GraduationCap,
+  Творчество: Palette,
+  Кулинария: ChefHat,
+};
+
+function Featured({
+  accounts,
+  videos,
+  openVideo,
+}: {
+  accounts: ServerState["model"]["accounts"];
+  videos: Clip[];
+  openVideo: (v: VideoItem) => void;
+}) {
+  const { active } = useStreams();
+  const bookmarks = useContext(BookmarkContext);
+  const items = [
+    ...(active || []).flatMap((stream) => {
+      const account = accounts.find((a) => a.id === stream.channel);
+      return account ? [{ id: stream.channel, title: account.name, stream, video: null }] : [];
+    }),
+    ...videos.map((video) => ({ id: String(video.id), title: video.title, video, stream: null })),
+  ].slice(0, 8);
+  const [picked, setPicked] = useState("");
+  const index = Math.max(
+    0,
+    items.findIndex((item) => item.id === picked),
+  );
+  const item = items[index];
+  if (!item) return null;
+  const { video, stream } = item;
+  const saved = Boolean(video && bookmarks?.items.includes(video.id));
+  function openFeature() {
+    if (video) openVideo(video);
+    else location.assign("?live=" + encodeURIComponent(item.id));
+  }
+  return (
+    <section className="spotlight" aria-label="В центре внимания">
+      <button className="spotlight-photo" onClick={openFeature} aria-label={"Смотреть " + item.title}>
+        {stream ? (
+          <StreamImage stream={stream} />
+        ) : (
+          <img
+            key={video.id}
+            src={video.image === "/catalog/palace.jpg" ? "/catalog/palace-feature.webp" : video.image}
+            alt=""
+            fetchPriority="high"
+          />
+        )}
+      </button>
+      <div className="spotlight-info">
+        <div className="spotlight-label">
+          {stream ? (
+            <>
+              <Radio size={16} />В эфире
+            </>
+          ) : (
+            <>
+              <Star size={15} fill="currentColor" />
+              Выбор редакции
+            </>
+          )}
+        </div>
+        <h1>{item.title}</h1>
+        <div className="spotlight-meta">
+          {video ? (
+            <>
+              <strong>{video.author}</strong>
+              <span>{video.category}</span>
+              <span>{video.duration}</span>
+            </>
+          ) : (
+            <>
+              <Eye size={16} />
+              {viewerLabel(stream.viewers)}
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-2.5">
+          <button className="green-button" onClick={openFeature}>
+            <Play size={16} fill="currentColor" />
+            Смотреть сейчас
+          </button>
+          {video && bookmarks && (
+            <button
+              className="glass-control"
+              aria-pressed={saved}
+              aria-label={saved ? "Убрать из «Смотреть позже»" : "Смотреть позже"}
+              onClick={() => bookmarks.toggle(video.id)}
+            >
+              <Bookmark size={18} fill={saved ? "currentColor" : "none"} />
+            </button>
+          )}
+        </div>
+      </div>
+      {items.length > 1 && (
+        <div className="spotlight-pages">
+          <div className="page-dots">
+            {items.map((entry, i) => (
+              <button
+                key={entry.id}
+                aria-label={entry.title}
+                aria-pressed={i === index}
+                onClick={() => setPicked(entry.id)}
+              />
+            ))}
+          </div>
+          <button
+            className="glass-control"
+            aria-label="Предыдущий ролик"
+            onClick={() => setPicked(items[(index + items.length - 1) % items.length].id)}
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <button
+            className="glass-control"
+            aria-label="Следующий ролик"
+            onClick={() => setPicked(items[(index + 1) % items.length].id)}
+          >
+            <ChevronRight size={20} />
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function HomePage({
+  accounts,
   videos,
   openVideo,
   navigate,
 }: {
+  accounts: ServerState["model"]["accounts"];
   videos: Clip[];
   openVideo: (v: VideoItem) => void;
   navigate: (p: Page) => void;
 }) {
-  const [category, setCategory] = useState("Все");
-  const [slide, setSlide] = useState(0);
-  const hero = videos[slide % videos.length];
-  if (!hero) return <p>Публичных видео пока нет</p>;
-  const cats = ["Все", ...new Set(videos.map((v) => v.category))];
+  const [category, setCategory] = useState<string | null>(() =>
+    new URLSearchParams(location.search).get("feed") === "popular" ? null : "Все",
+  );
+  const streams = category === null;
+  const feeds = useRef<HTMLElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const categories = [
+    ...new Set([...categoryArt, ...videos.map((v) => v.category), ...interestOptions]),
+  ];
   const shown = category === "Все" ? videos : videos.filter((v) => v.category === category);
+  function select(value: string | null) {
+    setCategory(value);
+    window.history.replaceState(null, "", value === null ? "?feed=popular" : location.pathname);
+    requestAnimationFrame(() => feeds.current?.scrollIntoView({ block: "start" }));
+  }
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("feed") === "popular") {
+      feeds.current?.scrollIntoView({ block: "start" });
+    }
+  }, []);
   return (
-    <div>
-      <section className="editorial-feature">
-        <div className="feature-copy">
-          <div className="feature-kicker">
-            <span>Выбор редакции</span>
-            <span>
-              {String((slide % videos.length) + 1).padStart(2, "0")} /{" "}
-              {String(videos.length).padStart(2, "0")}
-            </span>
-          </div>
-          <h1>{hero.title}</h1>
-          <p className="feature-credit">
-            {hero.author} <span>/</span> {hero.category}
-          </p>
-          <div className="feature-actions">
-            <Button onClick={() => openVideo(hero)}>
-              <Play size={14} fill="currentColor" />
-              Смотреть
-            </Button>
-            <div>
-              <button
-                className="hero-arrow"
-                aria-label="Предыдущий ролик"
-                onClick={() => setSlide(slide + videos.length - 1)}
-              >
-                <ChevronLeft size={17} />
-              </button>
-              <button
-                className="hero-arrow"
-                aria-label="Следующий ролик"
-                onClick={() => setSlide(slide + 1)}
-              >
-                <ChevronRight size={17} />
-              </button>
-            </div>
-          </div>
-        </div>
-        <button
-          className="feature-image"
-          onClick={() => openVideo(hero)}
-          aria-label={"Смотреть: " + hero.title}
-        >
-          <img src={hero.image} alt="" />
-          <DurationBadge video={hero} />
-        </button>
-      </section>
-      <div className="category-strip scrollbar-hide mb-8 flex gap-2 overflow-x-auto pb-1">
-        {cats.map((c) => (
-          <button
-            key={c}
-            aria-pressed={category === c}
-            onClick={() => setCategory(c)}
-            className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-medium transition ${category === c ? "bg-[var(--text)] text-[var(--bg)]" : "bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]"}`}
-          >
-            {c}
-          </button>
-        ))}
-      </div>
+    <div className="discovery">
+      <Featured accounts={accounts} videos={videos} openVideo={openVideo} />
       <section>
-        <div className="section-rule mb-5 flex items-center justify-between">
-          <div>
-            <h2 className="text-xl font-bold tracking-[-.025em]">Рекомендуем вам</h2>
-          </div>
-          <button
-            onClick={() => navigate("recommended")}
-            className="text-sm font-semibold text-[var(--text)] hover:text-[var(--text)]"
-          >
-            Смотреть все
+        <div className="section-rule">
+          <h2>
+            <Grid2X2 size={21} />
+            Категории
+          </h2>
+          <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+            {expanded ? "Свернуть" : "Все категории"}
+            <ChevronDown size={16} className={expanded ? "rotate-180" : ""} />
           </button>
         </div>
-        <div className="home-video-grid grid gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {shown.slice(0, 8).map((v) => (
+        <div className={`poster-row ${expanded ? "expanded" : ""}`}>
+          {categories.slice(0, expanded ? undefined : 8).map((title) => {
+            const index = categoryArt.indexOf(title);
+            const image = videos.find((v) => v.category === title)?.image;
+            const Icon = topicIcons[title] ?? Video;
+            return (
+              <button
+                key={title}
+                aria-pressed={category === title}
+                onClick={() => select(category === title ? "Все" : title)}
+              >
+                <div className="topic-poster">
+                  {index >= 0 ? (
+                    <span
+                      style={{
+                        backgroundPosition: `${((index % 4) * 100) / 3}% ${index < 4 ? 0 : 100}%`,
+                      }}
+                    />
+                  ) : image ? (
+                    <img src={image} alt="" />
+                  ) : (
+                    <strong>
+                      <Icon size={44} strokeWidth={1.6} aria-hidden="true" />
+                    </strong>
+                  )}
+                </div>
+                <span>{title}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      <section ref={feeds} className="feed-section">
+        <div className="category-strip scrollbar-hide">
+          {["Все", null, ...new Set(videos.map((v) => v.category))].map((value) => (
+            <button
+              key={value === null ? "live" : "category-" + value}
+              aria-pressed={category === value}
+              onClick={() => select(value)}
+            >
+              {value === null && <Radio size={16} />}
+              {value ?? "Прямые трансляции"}
+            </button>
+          ))}
+          {category && category !== "Все" && !shown.length && (
+            <button aria-pressed="true" onClick={() => select("Все")}>
+              {category}
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div className="section-rule">
+          <h2>
+            {streams ? (
+              <>
+                <Radio size={23} />
+                Популярные стримы
+              </>
+            ) : (
+              <>
+                <Sparkles size={21} />
+                {category === "Все" ? "Рекомендуем вам" : category}
+              </>
+            )}
+          </h2>
+          {!streams && category === "Все" && (
+            <button onClick={() => navigate("recommended")}>
+              Смотреть все
+              <ChevronRight size={16} />
+            </button>
+          )}
+        </div>
+        <div className="home-video-grid grid gap-x-4 gap-y-7 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {(streams || category === "Все") && (
+            <LiveRecommendations
+              accounts={accounts}
+              limit={streams ? undefined : 8}
+              standalone={streams}
+            />
+          )}
+          {shown.slice(0, category === "Все" ? 8 : undefined).map((v) => (
             <VideoCard key={v.id} video={v} onOpen={() => openVideo(v)} />
           ))}
         </div>
-      </section>
-      <section className="mt-11">
-        <div className="section-rule mb-5 flex items-center gap-2">
-          <h2 className="text-xl font-bold">Сейчас в тренде</h2>
-        </div>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {videos.slice(4, 7).map((v, i) => (
-            <button
-              key={v.id}
-              onClick={() => openVideo(v)}
-              className="group flex items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:-translate-y-0.5 hover:border-[var(--muted)]"
-            >
-              <span className="w-7 text-center text-xl font-bold text-[var(--muted)]">
-                0{i + 1}
-              </span>
-              <span className="thumb-wrap trend-thumb">
-                <img src={v.image} alt="" />
-                <DurationBadge video={v} />
-              </span>
-              <span className="min-w-0">
-                <strong className="line-clamp-2 text-sm">{v.title}</strong>
-                <span className="film-meta mt-1 block text-[11px] text-[var(--muted)]">
-                  {v.views}
-                </span>
-              </span>
+        {!streams && !shown.length && (
+          <div className="empty flex flex-wrap items-center justify-between gap-4">
+            В этой категории пока нет видео
+            <button className="green-button" onClick={() => navigate("upload")}>
+              <Upload size={16} />
+              Загрузить видео
             </button>
-          ))}
-        </div>
+          </div>
+        )}
       </section>
+      {category === "Все" && videos.length > 8 && (
+        <section>
+          <div className="section-rule">
+            <h2>
+              <Activity size={21} />
+              Сейчас в тренде
+            </h2>
+          </div>
+          <div className="home-video-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {videos.slice(8, 12).map((v) => (
+              <VideoCard key={v.id} video={v} onOpen={() => openVideo(v)} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
@@ -641,6 +848,11 @@ function Media({
     let url = "";
     setTrackUrl("");
     setTranscript("");
+    // These two catalog shorts have no audio track.
+    if (src === "/catalog/palace.mp4" || src === "/catalog/petals.mp4") {
+      setStatus("");
+      return;
+    }
     let timer: ReturnType<typeof setTimeout>;
     setStatus("Загружаем субтитры…");
     const refresh = () => loadCaptions(src, lang).then(text => {
@@ -728,7 +940,7 @@ function Media({
       {src.startsWith("/api/media/") && <label>Язык субтитров <select value={lang} onChange={e => setLang(e.target.value)}>
         <option value="ru">Русский</option><option value="en">English</option>
       </select></label>}
-      <p role="status">{status}</p>
+      {status && <p role="status">{status}</p>}
       {trackUrl && <>
         <a href={trackUrl} download={clip.id + "." + lang + ".vtt"}>Скачать WebVTT</a>
         <button onClick={() => {
@@ -763,7 +975,8 @@ export default function App({ state }: { state: ServerState }) {
   const name = account?.name || (user === demo ? "Демоавтор" : "Гость");
   const entry = new URLSearchParams(location.search);
   const [page, setPage] = useState<Page>(
-      entry.has("video") ? "player" : entry.has("register") ? "profile" : "home",
+      entry.has("video") ? "player" : entry.has("live") ? "live" : entry.has("register") || entry.has("login") ? "profile"
+        : ["streams", "all"].includes(entry.get("feed") || "") ? "recommended" : "home",
     ),
     [theme, setTheme] = useState(() =>
       localStorage.getItem("mediary.theme") === "light" ? "light" : "dark",
@@ -773,6 +986,8 @@ export default function App({ state }: { state: ServerState }) {
     ),
     [query, setQuery] = useState(""),
     [menu, setMenu] = useState(false),
+    [collapsed, setCollapsed] = useState(false),
+    [homeKey, setHomeKey] = useState(0),
     [bell, setBell] = useState(false);
   const [id, setId] = useState(Number(entry.get("video")) || 1),
     [start, setStart] = useState(0),
@@ -835,6 +1050,10 @@ export default function App({ state }: { state: ServerState }) {
       ].includes(p)
     )
       p = "profile";
+    if (p === "home" && page === "home") {
+      setHomeKey(key => key + 1);
+      setShared(null);
+    }
     setPage(p);
     setStep(1);
     setSavedTab(false);
@@ -951,6 +1170,7 @@ export default function App({ state }: { state: ServerState }) {
   const authForm = (
     <form
       key={auth}
+      className="account-form"
       onSubmit={async (e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget),
@@ -967,7 +1187,8 @@ export default function App({ state }: { state: ServerState }) {
               interests: f.getAll("interests"),
             }),
           });
-          if (res.ok) location.reload();
+          if (res.ok && entry.get("next") === "live") location.replace("?live=" + encodeURIComponent(entry.get("channel") || ""));
+          else if (res.ok) location.reload();
           else
             setMsg(
               res.status === 409 ? "Эта почта уже зарегистрирована" : "Проверьте данные для входа",
@@ -977,7 +1198,10 @@ export default function App({ state }: { state: ServerState }) {
         }
       }}
     >
-      <h2>{auth === "login" ? "Вход" : "Регистрация"}</h2>
+      <div className="flex items-center gap-3">
+        <span className="brand-mark" aria-hidden="true" />
+        <h2>{auth === "login" ? "Вход в Mediary" : "Регистрация"}</h2>
+      </div>
       {auth === "register" && (
         <label>
           Имя
@@ -1388,7 +1612,7 @@ export default function App({ state }: { state: ServerState }) {
       </>
     );
   else if (page === "home")
-    body = <HomePage videos={recommended} openVideo={open} navigate={navigate} />;
+    body = <HomePage key={homeKey} accounts={m.accounts} videos={recommended} openVideo={open} navigate={navigate} />;
   else if (page === "channel")
     body = (
       <section className="channel-page">
@@ -1572,11 +1796,11 @@ export default function App({ state }: { state: ServerState }) {
   else if (page === "profile")
     body = (
       <>
-        <PageTitle
+        {account && <PageTitle
           title={name}
           subtitle="Личный профиль"
-          actions={user !== "guest" && <button onClick={() => showChannel(user)}>Мой канал</button>}
-        />
+          actions={<button onClick={() => showChannel(user)}>Мой канал</button>}
+        />}
         {account ? (
           <form
             onSubmit={(e) => {
@@ -1845,6 +2069,7 @@ export default function App({ state }: { state: ServerState }) {
           </section>
           <aside className="watch-related">
             <h2>Рекомендуем вам</h2>
+            <LiveRecommendations accounts={m.accounts} limit={6} compact />
             {recommended
               .filter((v) => v.id !== id)
               .slice(0, 6)
@@ -2081,19 +2306,26 @@ export default function App({ state }: { state: ServerState }) {
         })}
       </>
     );
-  else if (page === "live") body = <Live user={user} accounts={m.accounts} />;
+  else if (page === "live") body = <>
+    <PageTitle title="Прямая трансляция" />
+    <Live user={user} accounts={m.accounts} />
+  </>;
   else {
     const subs = page === "subscriptions";
 
     body = (
       <>
         <PageTitle title={subs ? "Подписки" : "Для вас"} />
-        {grid(subs ? visible.filter((v) => m.follows.includes(user + ":" + v.owner)) : recommended)}
+        {subs ? grid(visible.filter((v) => m.follows.includes(user + ":" + v.owner))) :
+          <FeedTabs accounts={m.accounts}>
+            {recommended.map(v => <VideoCard key={v.id} video={v} onOpen={() => open(v)} />)}
+          </FeedTabs>}
       </>
     );
   }
   return (
     <BookmarkContext.Provider value={{ items: watchLater?.items ?? [], toggle: toggleBookmark }}>
+      <div className={collapsed ? "platform collapsed" : "platform"}>
       <Header
         onNavigate={navigate}
         avatar={m.branding[user]?.avatar}
@@ -2105,13 +2337,23 @@ export default function App({ state }: { state: ServerState }) {
         toggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
         notificationsOpen={bell}
         setNotificationsOpen={setBell}
-        menuOpen={menu}
-        setMenuOpen={setMenu}
+        guest={user === "guest"}
+        authenticate={register => {
+          setAuth(register ? "register" : "login");
+          navigate("profile");
+        }}
+        menuOpen={window.matchMedia("(min-width: 1024px)").matches ? !collapsed : menu}
+        toggleMenu={() => {
+          if (window.matchMedia("(min-width: 1024px)").matches) setCollapsed(v => !v);
+          else setMenu(v => !v);
+        }}
       />
-      <Sidebar page={page} onNavigate={navigate} open={menu} close={() => setMenu(false)} />
-      <main className="min-h-screen px-4 pb-16 pt-[96px] md:px-7 lg:ml-[248px] xl:px-9">
+      <Sidebar page={page} onNavigate={navigate} open={menu} close={() => setMenu(false)}
+        model={m} videos={recommended} showChannel={showChannel} />
+      <main className="platform-content">
         <div className={page === "home" ? "" : "studio"}>{body}</div>
       </main>
+      </div>
       {createKind && (
         <CreateDialog
           kind={createKind}
