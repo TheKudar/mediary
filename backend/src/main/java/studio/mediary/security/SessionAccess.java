@@ -19,6 +19,15 @@ public class SessionAccess {
         return (UUID) session.getAttribute("user");
     }
 
+    public static String viewer(HttpSession session) {
+        UUID member = user(session);
+        if (member != null) return member.toString();
+        if (session.getAttribute("viewer") == null) {
+            session.setAttribute("viewer", UUID.randomUUID().toString());
+        }
+        return (String) session.getAttribute("viewer");
+    }
+
     public static UUID required(HttpSession session) {
         var u = user(session);
         check(u != null, HttpStatus.UNAUTHORIZED);

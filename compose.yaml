@@ -14,6 +14,7 @@ services:
       dockerfile: frontend/Dockerfile
       args:
         VITE_RTMP_PORT: "${RTMP_PORT:-1936}"
+        VITE_RTMP_URL: "${RTMP_PUBLIC_URL:-}"
         VITE_STUDIO_URL: "${STUDIO_PUBLIC_URL:-}"
         VITE_MEDIARY_URL: "${MEDIARY_PUBLIC_URL:-}"
     ports: ["${MEDIARY_PORT:-8098}:80", "${STUDIO_PORT:-8099}:81"]
@@ -120,10 +121,12 @@ services:
     volumes: [events:/var/lib/kafka/data]
   live:
     image: bluenviron/mediamtx:1.12.3
-    ports: ["${RTMP_PORT:-1936}:1935"]
+    ports: ["${RTMP_BIND_ADDRESS:-0.0.0.0}:${RTMP_PORT:-1936}:1935"]
     environment:
       MTX_AUTHMETHOD: http
       MTX_AUTHHTTPADDRESS: http://api:8080/internal/live-auth
+      MTX_API: "yes"
+      MTX_HLSVARIANT: fmp4
 volumes:
   media:
   postgres:

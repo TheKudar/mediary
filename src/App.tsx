@@ -6,6 +6,7 @@ import type { VideoItem, Clip, Group, ServerState } from "./libraryTypes";
 import { studioUrl } from "./siteUrls";
 import { usePlaybackAnalytics } from "./usePlaybackAnalytics";
 import Live from "./Live";
+import LiveRecommendations, { FeedTabs } from "./LiveRecommendations";
 import { CreateDialog, CreateButton, EmptyShelf, type CreateKind } from "./LibraryControls";
 import { DropZone, Metadata, CardTools } from "./StudioFields";
 import { inspectVideo, imageCover, parseChapters, type Chapter } from "./videoDetails";
@@ -464,23 +465,33 @@ function PageTitle({
 }
 
 function HomePage({
+  accounts,
   videos,
   openVideo,
   navigate,
 }: {
+  accounts: ServerState["model"]["accounts"];
   videos: Clip[];
   openVideo: (v: VideoItem) => void;
   navigate: (p: Page) => void;
 }) {
-  const [category, setCategory] = useState("Все");
+  const [category, setCategory] = useState<string | null>(() =>
+    new URLSearchParams(location.search).get("feed") === "popular" ? null : "Все",
+  );
+  const streams = category === null;
+  const categoriesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("feed") === "popular") {
+      categoriesRef.current?.scrollIntoView();
+    }
+  }, []);
   const [slide, setSlide] = useState(0);
   const hero = videos[slide % videos.length];
-  if (!hero) return <p>Публичных видео пока нет</p>;
-  const cats = ["Все", ...new Set(videos.map((v) => v.category))];
+  const cats = ["Все", null, ...new Set(videos.map((v) => v.category))];
   const shown = category === "Все" ? videos : videos.filter((v) => v.category === category);
   return (
     <div>
-      <section className="editorial-feature">
+      {hero && <section className="editorial-feature">
         <div className="feature-copy">
           <div className="feature-kicker">
             <span>Выбор редакции</span>
@@ -524,38 +535,46 @@ function HomePage({
           <img src={hero.image} alt="" />
           <DurationBadge video={hero} />
         </button>
-      </section>
-      <div className="category-strip scrollbar-hide mb-8 flex gap-2 overflow-x-auto pb-1">
+      </section>}
+      <div ref={categoriesRef} className="category-strip scrollbar-hide mb-8 flex scroll-mt-24 gap-2 overflow-x-auto pb-1">
         {cats.map((c) => (
           <button
-            key={c}
+            key={c === null ? "live" : "category-" + c}
             aria-pressed={category === c}
-            onClick={() => setCategory(c)}
+            onClick={() => {
+              setCategory(c);
+              window.history.replaceState(null, "", c === null ? "?feed=popular" : location.pathname);
+            }}
             className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-medium transition ${category === c ? "bg-[var(--text)] text-[var(--bg)]" : "bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]"}`}
           >
-            {c}
+            {c ?? "Прямые трансляции"}
           </button>
         ))}
       </div>
       <section>
         <div className="section-rule mb-5 flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-bold tracking-[-.025em]">Рекомендуем вам</h2>
+            <h2 className="text-xl font-bold tracking-[-.025em]">
+              {streams ? "Популярные стримы" : "Рекомендуем вам"}
+            </h2>
           </div>
-          <button
+          {!streams && <button
             onClick={() => navigate("recommended")}
             className="text-sm font-semibold text-[var(--text)] hover:text-[var(--text)]"
           >
             Смотреть все
-          </button>
+          </button>}
         </div>
         <div className="home-video-grid grid gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {(streams || category === "Все") && (
+            <LiveRecommendations accounts={accounts} limit={streams ? undefined : 8} standalone={streams} />
+          )}
           {shown.slice(0, 8).map((v) => (
             <VideoCard key={v.id} video={v} onOpen={() => openVideo(v)} />
           ))}
         </div>
       </section>
-      <section className="mt-11">
+      {!streams && <section className="mt-11">
         <div className="section-rule mb-5 flex items-center gap-2">
           <h2 className="text-xl font-bold">Сейчас в тренде</h2>
         </div>
@@ -582,7 +601,7 @@ function HomePage({
             </button>
           ))}
         </div>
-      </section>
+      </section>}
     </div>
   );
 }
@@ -763,7 +782,8 @@ export default function App({ state }: { state: ServerState }) {
   const name = account?.name || (user === demo ? "Демоавтор" : "Гость");
   const entry = new URLSearchParams(location.search);
   const [page, setPage] = useState<Page>(
-      entry.has("video") ? "player" : entry.has("register") ? "profile" : "home",
+      entry.has("video") ? "player" : entry.has("live") ? "live" : entry.has("register") ? "profile"
+        : ["streams", "all"].includes(entry.get("feed") || "") ? "recommended" : "home",
     ),
     [theme, setTheme] = useState(() =>
       localStorage.getItem("mediary.theme") === "light" ? "light" : "dark",
@@ -967,7 +987,8 @@ export default function App({ state }: { state: ServerState }) {
               interests: f.getAll("interests"),
             }),
           });
-          if (res.ok) location.reload();
+          if (res.ok && entry.get("next") === "live") location.replace("?live");
+          else if (res.ok) location.reload();
           else
             setMsg(
               res.status === 409 ? "Эта почта уже зарегистрирована" : "Проверьте данные для входа",
@@ -1388,7 +1409,7 @@ export default function App({ state }: { state: ServerState }) {
       </>
     );
   else if (page === "home")
-    body = <HomePage videos={recommended} openVideo={open} navigate={navigate} />;
+    body = <HomePage accounts={m.accounts} videos={recommended} openVideo={open} navigate={navigate} />;
   else if (page === "channel")
     body = (
       <section className="channel-page">
@@ -1845,6 +1866,7 @@ export default function App({ state }: { state: ServerState }) {
           </section>
           <aside className="watch-related">
             <h2>Рекомендуем вам</h2>
+            <LiveRecommendations accounts={m.accounts} limit={6} compact />
             {recommended
               .filter((v) => v.id !== id)
               .slice(0, 6)
@@ -2081,14 +2103,20 @@ export default function App({ state }: { state: ServerState }) {
         })}
       </>
     );
-  else if (page === "live") body = <Live user={user} accounts={m.accounts} />;
+  else if (page === "live") body = <>
+    <PageTitle title="Прямая трансляция" />
+    <Live user={user} accounts={m.accounts} />
+  </>;
   else {
     const subs = page === "subscriptions";
 
     body = (
       <>
         <PageTitle title={subs ? "Подписки" : "Для вас"} />
-        {grid(subs ? visible.filter((v) => m.follows.includes(user + ":" + v.owner)) : recommended)}
+        {subs ? grid(visible.filter((v) => m.follows.includes(user + ":" + v.owner))) :
+          <FeedTabs accounts={m.accounts}>
+            {recommended.map(v => <VideoCard key={v.id} video={v} onOpen={() => open(v)} />)}
+          </FeedTabs>}
       </>
     );
   }
