@@ -1,10 +1,11 @@
 import WatchLater from "./WatchLater";
-import Transcript from "./Transcript";
-import { loadCaptions } from "./captions";
+import Media from "./Media";
+import SettingsPage from "./SettingsPage";
+import { usePreferences, type Preferences } from "./usePreferences";
+import { VideoComments, VideoInfo } from "./VideoInfo";
 import { useLibrary } from "./useLibrary";
 import type { VideoItem, Clip, Group, ServerState } from "./libraryTypes";
 import { studioUrl } from "./siteUrls";
-import { usePlaybackAnalytics } from "./usePlaybackAnalytics";
 import Live from "./Live";
 import LiveRecommendations, { FeedTabs, StreamImage, useStreams, viewerLabel } from "./LiveRecommendations";
 import { CreateDialog, CreateButton, EmptyShelf, type CreateKind } from "./LibraryControls";
@@ -29,7 +30,6 @@ import {
   Clock3,
   Compass,
   Copy,
-  Download,
   Eye,
   FileText,
   Folder,
@@ -49,7 +49,6 @@ import {
   Mic2,
   Moon,
   MoreHorizontal,
-  Pause,
   Play,
   PlaySquare,
   Plus,
@@ -58,20 +57,16 @@ import {
   Search,
   Send,
   Settings,
-  Share2,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Star,
   Sun,
-  ThumbsUp,
-  ThumbsDown,
   Trash2,
   Upload,
   UserPlus,
   Users,
   Video,
-  Volume2,
   WandSparkles,
   X,
   Zap,
@@ -99,7 +94,6 @@ const navTop: [Page, string, ComponentType<{ size?: number; strokeWidth?: number
   ["home", "Главная", Home],
   ["recommended", "Для вас", Compass],
   ["live", "Прямые эфиры", Radio],
-  ["subscriptions", "Подписки", Heart],
 ];
 const navLibrary: typeof navTop = [
   ["library", "Видеотека", Library],
@@ -268,6 +262,8 @@ function Sidebar({
   close,
   model,
   videos,
+  subscriptions,
+  guest,
   showChannel,
 }: {
   page: Page;
@@ -276,18 +272,29 @@ function Sidebar({
   close: () => void;
   model: ServerState["model"];
   videos: Clip[];
+  subscriptions: ReadonlySet<string>;
+  guest: boolean;
   showChannel: (id: string) => void;
 }) {
   const { active } = useStreams();
   const live = new Map(active?.map((stream) => [stream.channel, stream.viewers]));
+  const names = new Map(model.accounts.map((account) => [account.id, account.name]));
   const channels = new Map<string, { name: string; category: string }>();
   for (const stream of active || []) {
-    const author = model.accounts.find((a) => a.id === stream.channel);
-    if (author) channels.set(author.id, { name: author.name, category: "В эфире" });
+    const name = names.get(stream.channel);
+    if (name && subscriptions.has(stream.channel))
+      channels.set(stream.channel, { name, category: "В эфире" });
   }
   for (const video of videos) {
-    if (!channels.has(video.owner))
-      channels.set(video.owner, { name: video.author, category: video.category });
+    if (subscriptions.has(video.owner) && !channels.has(video.owner))
+      channels.set(video.owner, {
+        name: names.get(video.owner) || video.author,
+        category: video.category,
+      });
+  }
+  for (const id of subscriptions) {
+    const name = names.get(id);
+    if (name && !channels.has(id)) channels.set(id, { name, category: "" });
   }
   const section = (items: typeof navTop) =>
     items.map(([id, label, Icon]) => (
@@ -315,48 +322,47 @@ function Sidebar({
       )}
       <aside className={`site-sidebar ${open ? "is-open" : ""}`}>
         <nav>{section(navTop)}</nav>
-        {!!channels.size && (
-          <section className="side-channels">
-            <h2>Рекомендуемые каналы</h2>
-            {Array.from(channels)
-              .slice(0, 6)
-              .map(([id, info]) => {
-                const avatar = model.branding[id]?.avatar;
-                const viewers = live.get(id);
-                return (
-                  <button
-                    key={id}
-                    title={info.name}
-                    aria-label={info.name}
-                    onClick={() => {
-                      if (viewers !== undefined) location.assign("?live=" + encodeURIComponent(id));
-                      else showChannel(id);
-                    }}
-                  >
-                    <span className="user-bubble">
-                      {avatar ? (
-                        <img src={avatar} alt="" className="channel-mini" />
-                      ) : id === "Mediary Studio" ? (
-                        <span className="brand-mark" />
-                      ) : (
-                        info.name[0]
-                      )}
-                    </span>
-                    <span className="channel-identity">
-                      <strong>{info.name}</strong>
-                      <small>{info.category}</small>
-                    </span>
-                    {viewers !== undefined && (
-                      <span className="viewer-count">
-                        <i className="online-marker" />
-                        {viewers}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-          </section>
-        )}
+        <nav className="side-channels" aria-label="Каналы из подписок">
+          {section([["subscriptions", "Подписки", Heart]])}
+          {!channels.size && (
+            <p>{guest ? "Войдите, чтобы увидеть свои подписки" : "Пока нет подписок"}</p>
+          )}
+          {Array.from(channels).map(([id, info]) => {
+            const avatar = model.branding[id]?.avatar;
+            const viewers = live.get(id);
+            return (
+              <button
+                key={id}
+                title={info.name}
+                aria-label={info.name}
+                onClick={() => {
+                  if (viewers !== undefined) location.assign("?live=" + encodeURIComponent(id));
+                  else showChannel(id);
+                }}
+              >
+                <span className="user-bubble">
+                  {avatar ? (
+                    <img src={avatar} alt="" className="channel-mini" />
+                  ) : id === "Mediary Studio" ? (
+                    <span className="brand-mark" />
+                  ) : (
+                    info.name[0]
+                  )}
+                </span>
+                <span className="channel-identity">
+                  <strong>{info.name}</strong>
+                  {info.category && <small>{info.category}</small>}
+                </span>
+                {viewers !== undefined && (
+                  <span className="viewer-count">
+                    <i className="online-marker" />
+                    {viewers}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
         <nav>
           <h2>Медиатека</h2>
           {section(navLibrary)}
@@ -637,11 +643,13 @@ function Featured({
 }
 
 function HomePage({
+  settings,
   accounts,
   videos,
   openVideo,
   navigate,
 }: {
+  settings: Preferences;
   accounts: ServerState["model"]["accounts"];
   videos: Clip[];
   openVideo: (v: VideoItem) => void;
@@ -669,50 +677,52 @@ function HomePage({
   }, []);
   return (
     <div className="discovery">
-      <Featured accounts={accounts} videos={videos} openVideo={openVideo} />
-      <section>
-        <div className="section-rule">
-          <h2>
-            <Grid2X2 size={21} />
-            Категории
-          </h2>
-          <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
-            {expanded ? "Свернуть" : "Все категории"}
-            <ChevronDown size={16} className={expanded ? "rotate-180" : ""} />
-          </button>
-        </div>
-        <div className={`poster-row ${expanded ? "expanded" : ""}`}>
-          {categories.slice(0, expanded ? undefined : 8).map((title) => {
-            const index = categoryArt.indexOf(title);
-            const image = videos.find((v) => v.category === title)?.image;
-            const Icon = topicIcons[title] ?? Video;
-            return (
-              <button
-                key={title}
-                aria-pressed={category === title}
-                onClick={() => select(category === title ? "Все" : title)}
-              >
-                <div className="topic-poster">
-                  {index >= 0 ? (
-                    <span
-                      style={{
-                        backgroundPosition: `${((index % 4) * 100) / 3}% ${index < 4 ? 0 : 100}%`,
-                      }}
-                    />
-                  ) : image ? (
-                    <img src={image} alt="" />
-                  ) : (
-                    <strong>
-                      <Icon size={44} strokeWidth={1.6} aria-hidden="true" />
-                    </strong>
-                  )}
-                </div>
-                <span>{title}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      {settings.featured && <Featured accounts={accounts} videos={videos} openVideo={openVideo} />}
+      {settings.categories && (
+        <section>
+          <div className="section-rule">
+            <h2>
+              <Grid2X2 size={21} />
+              Категории
+            </h2>
+            <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+              {expanded ? "Свернуть" : "Все категории"}
+              <ChevronDown size={16} className={expanded ? "rotate-180" : ""} />
+            </button>
+          </div>
+          <div className={`poster-row ${expanded ? "expanded" : ""}`}>
+            {categories.slice(0, expanded ? undefined : 8).map((title) => {
+              const index = categoryArt.indexOf(title);
+              const image = videos.find((v) => v.category === title)?.image;
+              const Icon = topicIcons[title] ?? Video;
+              return (
+                <button
+                  key={title}
+                  aria-pressed={category === title}
+                  onClick={() => select(category === title ? "Все" : title)}
+                >
+                  <div className="topic-poster">
+                    {index >= 0 ? (
+                      <span
+                        style={{
+                          backgroundPosition: `${((index % 4) * 100) / 3}% ${index < 4 ? 0 : 100}%`,
+                        }}
+                      />
+                    ) : image ? (
+                      <img src={image} alt="" />
+                    ) : (
+                      <strong>
+                        <Icon size={44} strokeWidth={1.6} aria-hidden="true" />
+                      </strong>
+                    )}
+                  </div>
+                  <span>{title}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <section ref={feeds} className="feed-section">
         <div className="category-strip scrollbar-hide">
           {["Все", null, ...new Set(videos.map((v) => v.category))].map((value) => (
@@ -822,171 +832,21 @@ function InterestFields({ selected = [] }: { selected?: string[] }) {
 }
 const demo = "demo";
 const clock = (n: number) => Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
-function Media({
-  clip,
-  start,
-  onProgress,
-}: {
-  clip: Clip;
-  start: number;
-  onProgress: (time: number, duration: number) => void;
-}) {
-  const ref = useRef<HTMLVideoElement>(null);
-  const src = clip.source || "./mediary-demo.mp4";
-  const [error, setError] = useState("");
-  const playback = usePlaybackAnalytics(clip.id, ref);
-  const [quality, setQuality] = useState("original");
-  const resume = useRef(start);
-  const [transcript, setTranscript] = useState("");
-  const [current, setCurrent] = useState(start);
-  const [lang, setLang] = useState("ru");
-  const [trackUrl, setTrackUrl] = useState("");
-  const [status, setStatus] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
-    let url = "";
-    setTrackUrl("");
-    setTranscript("");
-    // These two catalog shorts have no audio track.
-    if (src === "/catalog/palace.mp4" || src === "/catalog/petals.mp4") {
-      setStatus("");
-      return;
-    }
-    let timer: ReturnType<typeof setTimeout>;
-    setStatus("Загружаем субтитры…");
-    const refresh = () => loadCaptions(src, lang).then(text => {
-      if (!active) return;
-      if (text === null) {
-        setStatus("Субтитры пока не готовы");
-        timer = setTimeout(refresh, 10000);
-        return;
-      }
-      if (text) {
-        url = URL.createObjectURL(new Blob([text], { type: "text/vtt" }));
-        setTrackUrl(url);
-        setTranscript(text);
-      }
-      setStatus(text ? "Субтитры готовы" : "Речь не обнаружена");
-    }).catch(() => {
-      if (active) setStatus("Не удалось распознать речь");
-    });
-    void refresh();
-    return () => { active = false; clearTimeout(timer); if (url) URL.revokeObjectURL(url); };
-  }, [src, attempt, lang]);
-  return (
-    <>
-      <video
-        poster={clip.image}
-        ref={ref}
-        controls
-        src={src ? src + (quality === "480" ? "?quality=480" : "") : undefined}
-        onPlaying={playback.start}
-        onPause={(event) => {
-          playback.update(event.currentTarget);
-          playback.flush();
-        }}
-        onEnded={(event) => {
-          playback.update(event.currentTarget);
-          playback.flush();
-        }}
-        className="studio-player"
-        onError={() => setError("Браузер не смог воспроизвести файл")}
-        onLoadedMetadata={(e) => {
-          e.currentTarget.currentTime = resume.current;
-        }}
-        onTimeUpdate={(e) => {
-          const v = e.currentTarget;
-          setCurrent(v.currentTime);
-          playback.update(v);
-          if (Number.isFinite(v.duration)) onProgress(v.currentTime, v.duration);
-        }}
-      >
-        {trackUrl && <track key={trackUrl} kind="subtitles" srcLang={lang} label={lang === "ru" ? "Русский" : "English"} default src={trackUrl} />}
-      </video>
-      {clip.qualityAvailable && (
-        <label>
-          Качество{" "}
-          <select
-            value={quality}
-            onChange={(e) => {
-              resume.current = ref.current?.currentTime || 0;
-              setQuality(e.target.value);
-            }}
-          >
-            <option value="original">Оригинал</option>
-            <option value="480">До 480p</option>
-          </select>
-        </label>
-      )}
-      {!!clip.chapters?.length && (
-        <section aria-label="Главы видео">
-          <h2>Главы видео</h2>
-          <div className="tools">
-            {clip.chapters.map((c) => (
-              <button
-                key={c.time}
-                onClick={() => {
-                  if (ref.current) ref.current.currentTime = c.time;
-                }}
-              >
-                {clock(c.time)} · {c.title}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {src.startsWith("/api/media/") && <label>Язык субтитров <select value={lang} onChange={e => setLang(e.target.value)}>
-        <option value="ru">Русский</option><option value="en">English</option>
-      </select></label>}
-      {status && <p role="status">{status}</p>}
-      {trackUrl && <>
-        <a href={trackUrl} download={clip.id + "." + lang + ".vtt"}>Скачать WebVTT</a>
-        <button onClick={() => {
-          const cues = transcript.trim().split(/\r?\n\s*\n/).slice(1);
-          const text = cues.map((cue, i) => (i + 1) + "\n" +
-            cue.replace(/(\d{2}:\d{2}:\d{2})\.(\d{3})/g, "$1,$2")).join("\n\n");
-          const url = URL.createObjectURL(new Blob([text], {type: "text/plain;charset=utf-8"}));
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = clip.id + "." + lang + ".srt";
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }}>Скачать SRT</button>
-      </>}
-      {trackUrl && <button onClick={() => {
-        const track = ref.current?.textTracks[0];
-        if (track) track.mode = track.mode === "showing" ? "disabled" : "showing";
-      }}>Вкл./выкл. субтитры</button>}
-      {status === "Не удалось распознать речь" && <button onClick={() => setAttempt(n => n + 1)}>Повторить</button>}
-      {transcript && <Transcript vtt={transcript} current={current} seek={time => {
-        resume.current = time;
-        if (ref.current) ref.current.currentTime = time;
-      }} />}
-    </>
-  );
-}
 export default function App({ state }: { state: ServerState }) {
   const [msg, setMsg] = useState("");
   const { model: m, setModel: setM, logout } = useLibrary(state, setMsg);
   const user = state.user;
   const account = m.accounts.find((a) => a.id === user);
   const name = account?.name || (user === demo ? "Демоавтор" : "Гость");
+  const { settings, theme, change, saved } = usePreferences();
+  const { collapsed } = settings;
   const entry = new URLSearchParams(location.search);
   const [page, setPage] = useState<Page>(
-      entry.has("video") ? "player" : entry.has("live") ? "live" : entry.has("register") || entry.has("login") ? "profile"
+      entry.has("settings") ? "settings" : entry.has("video") ? "player" : entry.has("live") ? "live" : entry.has("register") || entry.has("login") ? "profile"
         : ["streams", "all"].includes(entry.get("feed") || "") ? "recommended" : "home",
-    ),
-    [theme, setTheme] = useState(() =>
-      localStorage.getItem("mediary.theme") === "light" ? "light" : "dark",
-    ),
-    [cardSize, setCardSize] = useState(() =>
-      localStorage.getItem("mediary.cards") === "compact" ? "compact" : "normal",
     ),
     [query, setQuery] = useState(""),
     [menu, setMenu] = useState(false),
-    [collapsed, setCollapsed] = useState(false),
     [homeKey, setHomeKey] = useState(0),
     [bell, setBell] = useState(false);
   const [id, setId] = useState(Number(entry.get("video")) || 1),
@@ -1007,18 +867,6 @@ export default function App({ state }: { state: ServerState }) {
     [busy, setBusy] = useState(false),
     [privacy, setPrivacy] = useState("Приватное");
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem("mediary.theme", theme);
-    } catch {}
-  }, [theme]);
-  useEffect(() => {
-    document.documentElement.dataset.cards = cardSize;
-    try {
-      localStorage.setItem("mediary.cards", cardSize);
-    } catch {}
-  }, [cardSize]);
-  useEffect(() => {
     if (!file) {
       setPreview("");
       return;
@@ -1037,7 +885,7 @@ export default function App({ state }: { state: ServerState }) {
       location.assign(studioUrl());
       return;
     }
-    if (p !== "player") window.history.replaceState(null, "", location.pathname);
+    if (p !== "player") window.history.replaceState(null, "", p === "settings" ? "?settings" : location.pathname);
     if (
       user === "guest" &&
       [
@@ -1071,6 +919,12 @@ export default function App({ state }: { state: ServerState }) {
 
   const visible = m.clips.filter(
     (v) => v.privacy === "Публичное" || v.owner === user || v.invites.includes(user),
+  );
+  const followPrefix = user + ":";
+  const subscriptions = new Set(
+    user === "guest"
+      ? []
+      : m.follows.filter((pair) => pair.startsWith(followPrefix)).map((pair) => pair.slice(followPrefix.length)),
   );
   const clip = visible.find((v) => v.id === id);
   const own = visible.filter((v) => v.owner === user);
@@ -1188,6 +1042,7 @@ export default function App({ state }: { state: ServerState }) {
             }),
           });
           if (res.ok && entry.get("next") === "live") location.replace("?live=" + encodeURIComponent(entry.get("channel") || ""));
+          else if (res.ok && entry.get("next") === "video") location.replace("?video="+Number(entry.get("id")));
           else if (res.ok) location.reload();
           else
             setMsg(
@@ -1612,7 +1467,7 @@ export default function App({ state }: { state: ServerState }) {
       </>
     );
   else if (page === "home")
-    body = <HomePage key={homeKey} accounts={m.accounts} videos={recommended} openVideo={open} navigate={navigate} />;
+    body = <HomePage key={homeKey} settings={settings} accounts={m.accounts} videos={recommended} openVideo={open} navigate={navigate} />;
   else if (page === "channel")
     body = (
       <section className="channel-page">
@@ -1744,55 +1599,7 @@ export default function App({ state }: { state: ServerState }) {
       </section>
     );
   else if (page === "settings")
-    body = (
-      <>
-        <PageTitle title="Настройки" subtitle="Оформление Mediary на этом устройстве" />
-        <div className="preferences">
-          <fieldset>
-            <legend>Тема оформления</legend>
-            <div>
-              {[
-                ["dark", "Тёмная", Moon],
-                ["light", "Светлая", Sun],
-              ].map((entry) => {
-                const [value, label, Icon] = entry as [string, string, typeof Moon];
-                return (
-                  <label key={value}>
-                    <input
-                      type="radio"
-                      name="theme"
-                      checked={theme === value}
-                      onChange={() => setTheme(value)}
-                    />
-                    <Icon size={18} />
-                    {label}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Размер карточек видео</legend>
-            <div>
-              {[
-                ["normal", "Обычные"],
-                ["compact", "Компактные"],
-              ].map(([value, label]) => (
-                <label key={value}>
-                  <input
-                    type="radio"
-                    name="cards"
-                    checked={cardSize === value}
-                    onChange={() => setCardSize(value)}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </div>
-      </>
-    );
+    body = <SettingsPage settings={settings} change={change} saved={saved} />;
   else if (page === "profile")
     body = (
       <>
@@ -1963,112 +1770,46 @@ export default function App({ state }: { state: ServerState }) {
     );
   else if (page === "player" && clip)
     body = (
-      <>
-        <div className="watch-layout">
-          <section className="watch-main">
-            <Media
-              key={id}
+      <div className="watch-layout">
+        <section className="watch-main">
+          <Media
+            preferences={settings}
+            key={id}
+            clip={clip}
+            start={start}
+            onProgress={(time, duration) =>
+              setM((s) => {
+                const h = s.visits[s.visits.length - 1];
+                if (
+                  !h ||
+                  h.id !== id ||
+                  h.user !== user ||
+                  (Math.floor(h.time) === Math.floor(time) && h.duration === duration)
+                )
+                  return s;
+                return { ...s, visits: [...s.visits.slice(0, -1), { ...h, time, duration }] };
+              })
+            }
+          >
+            <VideoInfo
               clip={clip}
-              start={start}
-              onProgress={(time, duration) =>
-                setM((s) => {
-                  const h = s.visits[s.visits.length - 1];
-                  if (
-                    !h ||
-                    h.id !== id ||
-                    h.user !== user ||
-                    (Math.floor(h.time) === Math.floor(time) && h.duration === duration)
-                  )
-                    return s;
-                  return { ...s, visits: [...s.visits.slice(0, -1), { ...h, time, duration }] };
-                })
-              }
+              model={m}
+              user={user}
+              notify={setMsg}
+              openChannel={() => showChannel(clip.owner)}
+              toggle={toggle}
+              reactTo={reactTo}
+              collection={groupsSelect(clip)}
             />
-            <PageTitle title={clip.title} subtitle={clip.category} />
-            {clip.description && <p>{clip.description}</p>}
-            {!!clip.topics?.length && <p>Темы · {clip.topics.join(", ")}</p>}
-            <button className="channel-link" onClick={() => showChannel(clip.owner)}>
-              {m.branding[clip.owner]?.avatar && (
-                <img className="post-avatar" src={m.branding[clip.owner].avatar} alt="" />
-              )}
-              Канал · {clip.owner === demo ? "Демоавтор" : clip.author}
-            </button>
-            <div className="tools">
-              {(["likes", "dislikes"] as const).map((key) => (
-                <button
-                  key={key}
-                  aria-pressed={m[key].includes(user + ":" + id)}
-                  className="reaction-glyph"
-                  aria-label={key === "likes" ? "Нравится" : "Не нравится"}
-                  title={key === "likes" ? "Нравится" : "Не нравится"}
-                  onClick={() => reactTo(key)}
-                >
-                  {key === "likes" ? (
-                    <ThumbsUp size={18} aria-hidden="true" />
-                  ) : (
-                    <ThumbsDown size={18} aria-hidden="true" />
-                  )}
-                  {m[key].filter((x) => x.endsWith(":" + id)).length}
-                </button>
-              ))}
-              <button
-                aria-pressed={savedIds.has(id)}
-                onClick={() => toggle("saved", user + ":" + id)}
-              >
-                {savedIds.has(id) ? "В сохранённых ✓" : "Сохранить видео"}
-              </button>
-              {clip.owner !== user && (
-                <button onClick={() => toggle("follows", user + ":" + clip.owner)}>
-                  {m.follows.includes(user + ":" + clip.owner) ? "Отписаться" : "Подписаться"}
-                </button>
-              )}
-              {groupsSelect(clip)}
-            </div>
-            <h2>Комментарии</h2>
-            {m.comments
-              .filter((c) => c.id === id)
-              .map((c, i) => (
-                <p key={i}>
-                  <b>{m.accounts.find((a) => a.id === c.authorId)?.name || c.user}</b> · {c.text}{" "}
-                  {c.authorId === user && (
-                    <button
-                      onClick={async () => {
-                        try {
-                          const response = await fetch("/api/comments/" + id + "/" + encodeURIComponent(c.key!), {method: "DELETE"});
-                          if (!response.ok) throw Error();
-                          setM(s => ({...s, comments: s.comments.filter(n => n.key !== c.key || n.authorId !== user)}));
-                        } catch { setMsg("Не удалось удалить комментарий"); }
-                      }}
-                    >
-                      Удалить
-                    </button>
-                  )}
-                </p>
-              ))}
-            <form
-              className="inline"
-              onSubmit={async e => {
-                e.preventDefault();
-                if (user === "guest") { navigate("profile"); return; }
-                const form = e.currentTarget;
-                const text = String(new FormData(form).get("text")).trim();
-                if (!text) return;
-                try {
-                  const response = await fetch("/api/comments/" + id, {method: "POST",
-                    headers: {"Content-Type": "application/json"}, body: JSON.stringify({text})});
-                  if (!response.ok) throw Error();
-                  const comment = await response.json();
-                  setM(s => ({...s, comments: [...s.comments, comment]}));
-                  form.reset();
-                } catch { setMsg("Не удалось отправить комментарий"); }
-              }}
-            >
-              <input name="text" required placeholder="Ваш комментарий" />
-              <button>Отправить</button>
-            </form>
-          </section>
-          <aside className="watch-related">
-            <h2>Рекомендуем вам</h2>
+          </Media>
+        </section>
+        <aside className="watch-side">
+          <VideoComments key={id} clip={clip} model={m} user={user} notify={setMsg} update={setM} />
+          <section className="watch-related">
+            <h2>
+              <Sparkles size={18} />
+              Рекомендуем вам
+            </h2>
             <LiveRecommendations accounts={m.accounts} limit={6} compact />
             {recommended
               .filter((v) => v.id !== id)
@@ -2087,10 +1828,9 @@ export default function App({ state }: { state: ServerState }) {
                   </span>
                 </button>
               ))}
-            {!recommended.some((v) => v.id !== id) && <p>Пока нет других видео</p>}
-          </aside>
-        </div>
-      </>
+          </section>
+        </aside>
+      </div>
     );
   else if (page === "player") body = <p>Видео недоступно.</p>;
   else if (page === "collections" && activeGroup?.name === "Смотреть позже")
@@ -2275,7 +2015,7 @@ export default function App({ state }: { state: ServerState }) {
         <option value="" disabled>Выберите видео</option>
         {visible.map(v => <option value={v.id} key={v.id}>{v.title}</option>)}
       </select>
-      {target && <Media key={target.id} clip={target} start={0} onProgress={() => {}} />}
+      {target && <Media preferences={settings} key={target.id} clip={target} start={0} onProgress={() => {}} />}
     </>;
   } else if (page === "history")
     body = (
@@ -2316,7 +2056,7 @@ export default function App({ state }: { state: ServerState }) {
     body = (
       <>
         <PageTitle title={subs ? "Подписки" : "Для вас"} />
-        {subs ? grid(visible.filter((v) => m.follows.includes(user + ":" + v.owner))) :
+        {subs ? grid(visible.filter((v) => subscriptions.has(v.owner))) :
           <FeedTabs accounts={m.accounts}>
             {recommended.map(v => <VideoCard key={v.id} video={v} onOpen={() => open(v)} />)}
           </FeedTabs>}
@@ -2334,7 +2074,7 @@ export default function App({ state }: { state: ServerState }) {
         query={query}
         setQuery={setQuery}
         theme={theme}
-        toggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
+        toggleTheme={() => change({ theme: theme === "dark" ? "light" : "dark" })}
         notificationsOpen={bell}
         setNotificationsOpen={setBell}
         guest={user === "guest"}
@@ -2344,14 +2084,15 @@ export default function App({ state }: { state: ServerState }) {
         }}
         menuOpen={window.matchMedia("(min-width: 1024px)").matches ? !collapsed : menu}
         toggleMenu={() => {
-          if (window.matchMedia("(min-width: 1024px)").matches) setCollapsed(v => !v);
+          if (window.matchMedia("(min-width: 1024px)").matches) change({ collapsed: !collapsed });
           else setMenu(v => !v);
         }}
       />
       <Sidebar page={page} onNavigate={navigate} open={menu} close={() => setMenu(false)}
-        model={m} videos={recommended} showChannel={showChannel} />
+        model={m} videos={visible} subscriptions={subscriptions}
+        guest={user === "guest"} showChannel={showChannel} />
       <main className="platform-content">
-        <div className={page === "home" ? "" : "studio"}>{body}</div>
+        <div className={page === "home" || page === "settings" ? "" : page==="player" ? "watch-view" : "studio"}>{body}</div>
       </main>
       </div>
       {createKind && (
