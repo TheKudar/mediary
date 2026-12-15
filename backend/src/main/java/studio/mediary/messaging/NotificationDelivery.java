@@ -5,6 +5,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -19,16 +20,20 @@ public class NotificationDelivery {
     private final JdbcTemplate db;
     private final LibraryDocuments documents;
     private final KafkaTemplate<String, String> kafka;
+    private final NotificationOutbox outbox;
 
     NotificationDelivery(
-            JdbcTemplate db, LibraryDocuments documents, KafkaTemplate<String, String> kafka) {
+            JdbcTemplate db, LibraryDocuments documents, KafkaTemplate<String, String> kafka,
+            NotificationOutbox outbox) {
+        this.outbox = outbox;
         this.db = db;
         this.documents = documents;
         this.kafka = kafka;
     }
 
-    @Scheduled(fixedDelay = 2000)
+    @Scheduled(fixedDelay = 1000)
     void publish() throws Exception {
+        outbox.completedVideos();
         for (var event : db.queryForList("select id,payload from outbox limit 50")) {
             kafka.send(
                             "mediary.notifications",
@@ -40,12 +45,23 @@ public class NotificationDelivery {
     }
 
     @KafkaListener(topics = "mediary.notifications", groupId = "notice-storage")
-    void consume(String value) {
+    @Transactional
+    public void consume(String value) {
         var notification = documents.read(value);
-        db.update(
-                "insert into notice(id,recipient,message) values(?,?,?) on conflict do nothing",
-                UUID.fromString(notification.path("id").asText()),
-                UUID.fromString(notification.path("recipient").asText()),
-                notification.path("message").asText());
+        UUID id = UUID.fromString(notification.path("id").asText());
+        UUID recipient = UUID.fromString(notification.path("recipient").asText());
+        String kind = notification.path("kind").asText("legacy");
+        if (db.update("""
+                insert into notice(id,recipient,message,kind,actor,video)
+                values(?,?,?,?,?::uuid,?::bigint) on conflict do nothing
+                """, id, recipient, notification.path("message").asText(), kind,
+                notification.path("actor").asText(null), notification.path("video").asText(null)) == 0) return;
+        db.update("""
+                insert into notice_settings(recipient) values(?)
+                on conflict(recipient) do update set revision=notice_settings.revision+1
+                """, recipient);
+        if (!kind.equals("legacy"))
+            db.update("insert into push_job(notice_id,device_id) select ?,id from push_device where recipient=?",
+                    id, recipient);
     }
 }

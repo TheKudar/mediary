@@ -1,24 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, ChevronRight, Library, LogOut, Radio, Settings, UserRound } from "lucide-react";
-
-const links = [
-  ["channel", "Мой канал", UserRound],
-  ["live", "Прямая трансляция", Radio],
-  ["analytics", "Студия автора", BarChart3],
-  ["library", "Видеотека", Library],
-  ["settings", "Настройки", Settings],
-] as const;
+import { ChevronRight, LogOut, UserRound } from "lucide-react";
 
 export default function ProfileMenu({
   name,
   avatar,
-  navigate,
+  openChannel,
   logout,
   closeNotices,
 }: {
   name: string;
   avatar?: string;
-  navigate: (to: (typeof links)[number][0]) => void;
+  openChannel: () => void;
   logout: () => void;
   closeNotices: () => void;
 }) {
@@ -72,19 +64,16 @@ export default function ProfileMenu({
             <span className="user-bubble">{picture}</span>
             <strong className="truncate">{name}</strong>
           </div>
-          {links.map(([page, title, Icon]) => (
-            <button
-              key={page}
-              onClick={() => {
-                setOpen(false);
-                navigate(page);
-              }}
-            >
-              <Icon size={17} />
-              {title}
-              {page === "channel" && <ChevronRight className="ml-auto" size={15} />}
-            </button>
-          ))}
+          <button
+            onClick={() => {
+              setOpen(false);
+              openChannel();
+            }}
+          >
+            <UserRound size={17} />
+            Мой канал
+            <ChevronRight className="ml-auto" size={15} />
+          </button>
           <button
             onClick={() => {
               setOpen(false);

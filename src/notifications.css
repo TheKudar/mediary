@@ -1,0 +1,229 @@
+.notice-counter {
+  position: absolute;
+  top: -1px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  height: 19px;
+  min-width: 19px;
+  padding: 0 4px;
+  background: #e52542;
+  border: 2px solid var(--header);
+  border-radius: 18px;
+  color: white;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+.notice-panel,
+.notice-popup {
+  position: fixed;
+  top: calc(var(--bar) + 8px);
+  right: clamp(10px, 2vw, 26px);
+  width: min(404px, calc(100% - 20px));
+  max-height: min(610px, calc(100dvh - var(--bar) - 24px));
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 15px;
+  box-shadow:
+    0 15px 48px #0005,
+    0 3px 8px #0001;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.notice-popup {
+  width: min(368px, calc(100% - 20px));
+  flex-direction: row;
+  align-items: center;
+  padding-right: 6px;
+}
+.notice-popup .notice-row {
+  flex: 1;
+  min-width: 0;
+  padding-right: 6px;
+}
+.notice-popup .notice-dot {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .notice-popup,
+  .notice-panel {
+    animation: notice-enter 0.16s ease-out;
+  }
+  @keyframes notice-enter {
+    from {
+      opacity: 0;
+      transform: translateY(-5px);
+    }
+  }
+}
+.notice-filters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 12px 12px;
+}
+.header-actions .notice-filters button {
+  border-radius: 7px;
+  padding: 7px 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.notice-filters button:hover:enabled {
+  color: var(--text);
+}
+.notice-filters button[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.header-actions .notice-read {
+  margin-left: auto;
+  padding-inline: 4px;
+  color: var(--accent-text);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.notice-read:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.notice-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 14px;
+  padding: 40px 32px;
+}
+.notice-empty svg {
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.notice-empty p {
+  color: var(--muted);
+  max-width: 260px;
+  font-size: 13px;
+}
+.notice-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 16px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.45;
+}
+.notice-row + .notice-row {
+  border-top: 1px solid var(--border);
+}
+.notice-person {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 39px;
+  height: 39px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  font-weight: 750;
+}
+.notice-person img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.notice-kind {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  width: 21px;
+  height: 21px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #101908;
+  background: var(--accent);
+}
+.kind-like,
+.kind-live {
+  color: #fff;
+  background: #e52542;
+}
+.kind-comment {
+  color: #fff;
+  background: #5170e4;
+}
+.notice-row time {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 4px;
+}
+.notice-copy {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.notice-row.unseen {
+  background: color-mix(in srgb, var(--accent-text) 4%, var(--surface));
+  font-weight: 620;
+}
+.notice-row:hover,
+.notice-row:focus-visible {
+  background: var(--surface-2);
+}
+.notice-cover {
+  width: 76px;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.notice-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-text);
+  flex: none;
+}
+#notification-settings {
+  scroll-margin-top: calc(var(--bar) + 16px);
+}
+.pref-grid .notice-delivery .pref-row {
+  flex: none;
+}
+.notice-delivery input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 440px) {
+  .notice-panel,
+  .notice-popup {
+    right: 10px;
+  }
+  .notice-row {
+    padding: 12px;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .notice-cover {
+    width: 60px;
+  }
+  .header-actions .notice-filters button {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .notice-person {
+    width: 34px;
+    height: 34px;
+  }
+}

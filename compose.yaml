@@ -18,7 +18,7 @@ services:
         VITE_STUDIO_URL: "${STUDIO_PUBLIC_URL:-}"
         VITE_MEDIARY_URL: "${MEDIARY_PUBLIC_URL:-}"
     ports: ["${MEDIARY_PORT:-8098}:80", "${STUDIO_PORT:-8099}:81"]
-    depends_on: [api, users, search, recommendations, comments, live]
+    depends_on: [api, users, search, recommendations, comments, live, notifications, processor, push]
   api:
     <<: *java
     build: ./backend
@@ -66,6 +66,17 @@ services:
     depends_on:
       api: {condition: service_healthy}
       kafka: {condition: service_started}
+  push:
+    build: ./push-worker
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: mediary
+      PGDATABASE: mediary
+      PGPASSWORD: ${DB_PASSWORD:-mediary_local}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@mediary.invalid}
+    depends_on:
+      api: {condition: service_healthy}
   processor:
     <<: *java
     environment:

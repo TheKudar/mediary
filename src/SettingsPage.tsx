@@ -1,5 +1,16 @@
 import { useRef, type CSSProperties, type ReactNode } from "react";
+import PushSwitch from "./PushSwitch";
+import type { Notifications } from "./useNotifications";
 import {
+  Bell,
+  Radio,
+  Video,
+  UserPlus,
+  ThumbsUp,
+  MessageCircle,
+  CircleCheck,
+  BellRing,
+  PanelsTopLeft,
   Captions,
   Check,
   ChevronDown,
@@ -130,12 +141,22 @@ const captionSizes = [
   ["large", "Крупный"],
 ] as const;
 const speeds = playbackRates.map((rate) => [rate, rate.toLocaleString("ru") + "×"] as const);
+const notificationTypes = [
+  ["live", "Начало эфира", "Канал из подписок вышел в эфир", Radio],
+  ["video", "Новые видео", "Канал из подписок опубликовал ролик", Video],
+  ["like", "Лайки", "Кому-то понравилось ваше видео", ThumbsUp],
+  ["comment", "Комментарии", "Под вашим видео оставили комментарий", MessageCircle],
+  ["follow", "Подписчики", "На ваш канал подписались", UserPlus],
+  ["ready", "Обработка видео", "Загруженный ролик готов к просмотру", CircleCheck],
+] as const;
 
 export default function SettingsPage({
   settings: s,
   change,
   saved,
+  feed,
 }: {
+  feed?: Notifications;
   settings: Preferences;
   change: (patch: Partial<Preferences>) => void;
   saved: boolean;
@@ -151,7 +172,7 @@ export default function SettingsPage({
           <h1>Настройки</h1>
           <p role="status">
             {saved
-              ? "Изменения сохраняются автоматически в этом браузере"
+              ? "Изменения сохраняются автоматически"
               : "Не удалось сохранить настройки. Изменения действуют до перезагрузки."}
           </p>
         </div>
@@ -319,6 +340,58 @@ export default function SettingsPage({
             )}
           </div>
         </section>
+        {feed && (
+          <>
+            <section id="notification-settings">
+              <h2>
+                <Bell />
+                Уведомления
+              </h2>
+              {feed.error && <p role="alert">{feed.error}</p>}
+              {feed.inbox
+                ? notificationTypes.map(([key, title, hint, Icon]) => (
+                    <Toggle
+                      key={key}
+                      icon={<Icon />}
+                      title={title}
+                      hint={hint}
+                      checked={feed.inbox?.preferences[key] !== false}
+                      onChange={(on) => void feed.change(key, on)}
+                    />
+                  ))
+                : !feed.error && <p>Загружаем…</p>}
+            </section>
+            <section className="notice-delivery">
+              <h2>
+                <BellRing />
+                Способы получения
+              </h2>
+              {feed.inbox && (
+                <>
+                  <Toggle
+                    icon={<PanelsTopLeft />}
+                    title="Всплывающие уведомления"
+                    hint="Показывать в углу страницы Mediary"
+                    checked={feed.inbox.preferences.popup !== false}
+                    onChange={(on) => void feed.change("popup", on)}
+                  />
+                  <Toggle
+                    icon={<Volume2 />}
+                    title="Звук уведомлений"
+                    hint="Короткий сигнал при новом событии"
+                    checked={feed.inbox.preferences.sound !== false}
+                    onChange={(on) => void feed.change("sound", on)}
+                  />
+                </>
+              )}
+              <PushSwitch />
+              <p className="mt-4 text-[13px] leading-relaxed text-[var(--muted)]">
+                Типы уведомлений, всплывающие сообщения и звук сохраняются в аккаунте. Push
+                включается отдельно в каждом браузере.
+              </p>
+            </section>
+          </>
+        )}
       </div>
       <dialog className="reset-dialog" ref={reset} aria-labelledby="pref-reset-title">
         <form method="dialog">

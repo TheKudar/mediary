@@ -2,6 +2,8 @@ package studio.mediary.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.web.util.WebUtils;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import org.springframework.web.bind.annotation.*;
 
@@ -18,8 +20,10 @@ import studio.mediary.service.LibraryQueryService;
 public class AccountController {
     private final AccountService accounts;
     private final LibraryQueryService library;
+    private final JdbcTemplate db;
 
-    AccountController(AccountService accounts, LibraryQueryService library) {
+    AccountController(AccountService accounts, LibraryQueryService library, JdbcTemplate db) {
+        this.db = db;
         this.accounts = accounts;
         this.library = library;
     }
@@ -37,13 +41,22 @@ public class AccountController {
 
     private Map<String, Object> startSession(HttpServletRequest request, UUID memberId) {
         HttpSession session = request.getSession();
+        clearDevice(session, request);
         request.changeSessionId();
         session.setAttribute("user", memberId);
         return library.state(session);
     }
 
     @PostMapping("/api/logout")
-    void logout(HttpSession session) {
+    void logout(HttpSession session, HttpServletRequest request) {
+        clearDevice(session, request);
         session.invalidate();
+    }
+
+    private void clearDevice(HttpSession session, HttpServletRequest request) {
+        // A browser can change accounts after its previous login has already expired.
+        var device = WebUtils.getCookie(request, "MEDIARY_PUSH");
+        db.update("delete from push_device where session_hash=md5(?) or id::text=?",
+                session.getId(), device == null ? "" : device.getValue());
     }
 }

@@ -1,4 +1,6 @@
 import ProfileMenu from "./ProfileMenu";
+import { NotificationBell } from "./NotificationBell";
+import { useNotifications, type Notifications } from "./useNotifications";
 import CollectionPicker from "./CollectionPicker";
 import VideoPreview from "./VideoPreview";
 import WatchLater from "./WatchLater";
@@ -24,7 +26,6 @@ import {
   GraduationCap,
   Palette,
   BarChart3,
-  Bell,
   Bookmark,
   Bot,
   Check,
@@ -121,7 +122,8 @@ function Header({
   avatar,
   name,
   logout,
-  notices,
+  feed,
+  model,
   notificationsOpen,
   setNotificationsOpen,
   menuOpen,
@@ -137,7 +139,8 @@ function Header({
   name: string;
   logout: () => void;
   avatar?: string;
-  notices: string[];
+  feed: Notifications;
+  model: ServerState["model"];
   notificationsOpen: boolean;
   setNotificationsOpen: (v: boolean) => void;
   menuOpen: boolean;
@@ -223,33 +226,15 @@ function Header({
               <Upload size={16} />
               <span>Загрузить</span>
             </button>
-            <div className="relative">
-              <button
-                aria-label="Уведомления"
-                aria-expanded={notificationsOpen}
-                onClick={() => setNotificationsOpen(!notificationsOpen)}
-                className="action-glyph relative"
-              >
-                <Bell size={19} />
-                {notices.length > 0 && (
-                  <span className="absolute right-1 top-1 size-2 rounded-full bg-[var(--accent)]" />
-                )}
-              </button>
-              {notificationsOpen && (
-                <div className="notice-box">
-                  <strong>Уведомления</strong>
-                  {notices.length ? (
-                    notices.map((n, i) => <p key={i}>{n}</p>)
-                  ) : (
-                    <p>Новых уведомлений нет</p>
-                  )}
-                </div>
-              )}
-            </div>
+            <NotificationBell feed={feed} model={model} open={notificationsOpen}
+              setOpen={setNotificationsOpen} settings={() => {
+                onNavigate("settings");
+                requestAnimationFrame(() => document.getElementById("notification-settings")?.scrollIntoView());
+              }} />
             <ProfileMenu
               name={name}
               avatar={avatar}
-              navigate={onNavigate}
+              openChannel={() => onNavigate("channel")}
               closeNotices={() => setNotificationsOpen(false)}
               logout={logout}
             />
@@ -833,6 +818,7 @@ export default function App({ state }: { state: ServerState }) {
   const [msg, setMsg] = useState("");
   const { model: m, setModel: setM, logout } = useLibrary(state, setMsg);
   const user = state.user;
+  const feed = useNotifications(user);
   const account = m.accounts.find((a) => a.id === user);
   const name = account?.name || (user === demo ? "Демоавтор" : "Гость");
   const { settings, theme, change, saved } = usePreferences();
@@ -1603,7 +1589,7 @@ export default function App({ state }: { state: ServerState }) {
     );
   }
   else if (page === "settings")
-    body = <SettingsPage settings={settings} change={change} saved={saved} />;
+    body = <SettingsPage settings={settings} change={change} saved={saved} feed={user === "guest" ? undefined : feed} />;
   else if (page === "profile") body = authForm;
   else if (page === "upload") body = user === "guest" ? authForm : upload;
   else if (page === "library")
@@ -1972,7 +1958,8 @@ export default function App({ state }: { state: ServerState }) {
         avatar={m.branding[user]?.avatar}
         name={name}
         logout={logout}
-        notices={m.notices[user] || []}
+        feed={feed}
+        model={m}
         query={query}
         setQuery={setQuery}
         theme={theme}

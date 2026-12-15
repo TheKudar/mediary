@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import studio.mediary.processing.LiveCovers;
+import studio.mediary.messaging.NotificationOutbox;
 
 import java.util.List;
 import java.util.Map;
@@ -42,11 +43,13 @@ public class LiveController {
     private final JdbcTemplate db;
     private final RestClient media;
     private final LiveCovers covers;
+    private final NotificationOutbox notifications;
 
-    LiveController(JdbcTemplate db, LiveCovers covers,
+    LiveController(JdbcTemplate db, LiveCovers covers, NotificationOutbox notifications,
                    @Value("${live.control-url:http://live:9997}") String controlUrl) {
         this.db = db;
         this.covers = covers;
+        this.notifications = notifications;
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(2000);
         factory.setReadTimeout(3000);
@@ -83,6 +86,19 @@ public class LiveController {
     record StreamStatus(String startedAt) {}
     record RankedStream(String channel, long viewers, String startedAt) {}
     private record Broadcast(String channel, String startedAt) {}
+
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 3000, initialDelay = 5000)
+    void announceBroadcasts() {
+        Map<String, String> active;
+        try {
+            active = activeBroadcasts();
+        } catch (ResponseStatusException offline) {
+            return;
+        }
+        active.forEach((channel, start) -> {
+            if (start != null) notifications.live(UUID.fromString(channel), start);
+        });
+    }
 
     @GetMapping("/api/live/active")
     ResponseEntity<Set<String>> activeChannels() {

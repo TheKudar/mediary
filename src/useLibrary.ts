@@ -121,9 +121,11 @@ export function useLibrary(state: ServerState, onError: (message: string) => voi
       }
     };
     const timer = setInterval(refresh, 10000);
+    window.addEventListener("mediary:notice", refresh);
     return () => {
       active = false;
       clearInterval(timer);
+      window.removeEventListener("mediary:notice", refresh);
     };
   }, [user]);
   async function logout() {
