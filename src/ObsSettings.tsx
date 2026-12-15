@@ -1,3 +1,4 @@
+import { ChevronDown, Copy, Eye, EyeOff, Radio, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 async function copyText(value: string) {
@@ -65,44 +66,67 @@ export default function ObsSettings({ user }: { user: string }) {
     }
   }
   return (
-    <details>
-      <summary>Подключить OBS</summary>
-      <div className="grid gap-3">
-        <div className="tools">
-          <label className="grow">
-            URL сервера
-            <input readOnly value={server} />
-          </label>
+    <details
+      className="live-panel obs-card"
+      open
+      onToggle={(e) => {
+        if (!e.currentTarget.open) setShown(false);
+      }}
+    >
+      <summary className="live-heading">
+        <Radio size={18} />
+        <span>Подключить OBS</span>
+        <ChevronDown size={17} className="ml-auto" />
+      </summary>
+      <div className="obs-body">
+        <div className="obs-field">
+          <label htmlFor="obs-server">URL сервера</label>
           <button
             aria-label="Скопировать URL сервера"
             onClick={() => copy(server, "URL сервера скопирован")}
           >
+            <Copy size={14} />
             Скопировать
           </button>
+          <input id="obs-server" readOnly value={server} />
         </div>
-        <div className="tools">
-          <label className="min-w-0 grow">
-            Ключ трансляции
-            <input readOnly type={shown ? "text" : "password"} value={key} autoComplete="off" />
-          </label>
-          <button disabled={!key || busy} onClick={() => setShown((v) => !v)}>
-            {shown ? "Скрыть" : "Показать"}
-          </button>
+        <div className="obs-field">
+          <label htmlFor="obs-key">Ключ трансляции</label>
           <button
             disabled={!key || busy}
             aria-label="Скопировать ключ трансляции"
             onClick={() => copy(key, "Ключ скопирован")}
           >
+            <Copy size={14} />
             Скопировать
           </button>
+          <div className="relative col-span-full">
+            <input
+              id="obs-key"
+              readOnly
+              type={shown ? "text" : "password"}
+              value={key}
+              autoComplete="off"
+            />
+            <button
+              className="obs-reveal"
+              disabled={!key || busy}
+              onClick={() => setShown((v) => !v)}
+              title={shown ? "Скрыть" : "Показать"}
+              aria-label={shown ? "Скрыть ключ" : "Показать ключ"}
+            >
+              {shown ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
         </div>
+        {notice && <span role="status">{notice}</span>}
         <p>
-          В OBS открой Настройки → Трансляция, выбери пользовательский сервис, вставь URL сервера и
-          ключ, затем нажми «Запустить трансляцию».
+          В OBS открой <strong>Настройки → Трансляция</strong>, выбери пользовательский сервис,
+          вставь URL сервера и ключ, затем нажми <strong>«Запустить трансляцию»</strong>.
         </p>
         {key ? (
           <button
-            className="justify-self-start"
+            className="obs-reset"
             disabled={busy}
             onClick={() => {
               if (
@@ -111,12 +135,16 @@ export default function ObsSettings({ user }: { user: string }) {
                 void loadKey("POST");
             }}
           >
+            <RefreshCw size={15} />
             Заменить ключ
           </button>
         ) : (
-          !busy && <button onClick={() => setReload((n) => n + 1)}>Повторить запрос</button>
+          !busy && (
+            <button className="obs-reset" onClick={() => setReload((n) => n + 1)}>
+              Повторить запрос
+            </button>
+          )
         )}
-        {notice && <span role="status">{notice}</span>}
       </div>
     </details>
   );

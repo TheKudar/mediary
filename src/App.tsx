@@ -7,6 +7,7 @@ import { useLibrary } from "./useLibrary";
 import type { VideoItem, Clip, Group, ServerState } from "./libraryTypes";
 import { studioUrl } from "./siteUrls";
 import Live from "./Live";
+import ChannelPage, { InterestFields, interestOptions } from "./ChannelPage";
 import LiveRecommendations, { FeedTabs, StreamImage, useStreams, viewerLabel } from "./LiveRecommendations";
 import { CreateDialog, CreateButton, EmptyShelf, type CreateKind } from "./LibraryControls";
 import { DropZone, Metadata, CardTools } from "./StudioFields";
@@ -104,7 +105,6 @@ const navLibrary: typeof navTop = [
 const navBottom: typeof navTop = [
   ["upload", "Загрузить видео", Upload],
   ["analytics", "Студия автора", BarChart3],
-  ["ai", "ИИ-анализ", Sparkles],
   ["settings", "Настройки", Settings],
 ];
 
@@ -241,9 +241,9 @@ function Header({
               )}
             </div>
             <button
-              aria-label="Личный кабинет"
-              title="Личный кабинет"
-              onClick={() => onNavigate("profile")}
+              aria-label="Мой канал"
+              title="Мой канал"
+              onClick={() => onNavigate("channel")}
               className="user-bubble"
             >
               {avatar ? <img className="channel-mini" src={avatar} alt="" /> : initials}
@@ -804,32 +804,6 @@ function HomePage({
   );
 }
 
-const interestOptions = [
-  "Игры",
-  "Природа",
-  "Путешествия",
-  "Спорт",
-  "Музыка",
-  "Кино",
-  "Технологии",
-  "Наука",
-  "Обучение",
-  "Творчество",
-  "Кулинария",
-];
-function InterestFields({ selected = [] }: { selected?: string[] }) {
-  return (
-    <fieldset className="topics">
-      <legend>Что вам интересно?</legend>
-      {interestOptions.map((t) => (
-        <label key={t}>
-          <input type="checkbox" name="interests" value={t} defaultChecked={selected.includes(t)} />
-          {t}
-        </label>
-      ))}
-    </fieldset>
-  );
-}
 const demo = "demo";
 const clock = (n: number) => Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
 export default function App({ state }: { state: ServerState }) {
@@ -843,7 +817,7 @@ export default function App({ state }: { state: ServerState }) {
   const entry = new URLSearchParams(location.search);
   const [page, setPage] = useState<Page>(
       entry.has("settings") ? "settings" : entry.has("video") ? "player" : entry.has("live") ? "live" : entry.has("register") || entry.has("login") ? "profile"
-        : ["streams", "all"].includes(entry.get("feed") || "") ? "recommended" : "home",
+        : entry.has("channel") ? "channel" : ["streams", "all"].includes(entry.get("feed") || "") ? "recommended" : "home",
     ),
     [query, setQuery] = useState(""),
     [menu, setMenu] = useState(false),
@@ -965,13 +939,29 @@ export default function App({ state }: { state: ServerState }) {
   }
   const updateGroup = (g: Group) =>
     setM((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? g : x)) }));
-  const toggle = (key: "saved" | "follows", value: string) =>
-    user === "guest"
-      ? navigate("profile")
-      : setM((s) => ({
-          ...s,
-          [key]: s[key].includes(value) ? s[key].filter((x) => x !== value) : [...s[key], value],
-        }));
+  const toggle = (key: "saved" | "follows", value: string) => {
+    if (user === "guest") {
+      setAuth("login");
+      navigate("profile");
+      if (page === "channel") {
+        window.history.replaceState(null, "", "?login&next=channel&channel=" + encodeURIComponent(channel));
+      }
+      return;
+    }
+    setM((s) => {
+      const remove = s[key].includes(value);
+      const items = remove ? s[key].filter((x) => x !== value) : [...s[key], value];
+      if (key === "saved") return { ...s, saved: items };
+      const owner = value.slice(followPrefix.length);
+      return {
+        ...s,
+        follows: items,
+        accounts: s.accounts.map(a => a.id === owner && a.subscribers != null
+          ? { ...a, subscribers: Math.max(0, a.subscribers + (remove ? -1 : 1)) }
+          : a),
+      };
+    });
+  };
   const groupsSelect = (v: Clip) => (
     <select
       aria-label="Добавить в подборку"
@@ -1042,6 +1032,7 @@ export default function App({ state }: { state: ServerState }) {
             }),
           });
           if (res.ok && entry.get("next") === "live") location.replace("?live=" + encodeURIComponent(entry.get("channel") || ""));
+          else if (res.ok && entry.get("next") === "channel") location.replace("?channel=" + encodeURIComponent(entry.get("channel") || ""));
           else if (res.ok && entry.get("next") === "video") location.replace("?video="+Number(entry.get("id")));
           else if (res.ok) location.reload();
           else
@@ -1415,19 +1406,12 @@ export default function App({ state }: { state: ServerState }) {
   const ranked = new Set(ranking);
   const recommended = [...ranking.flatMap(id => publicClips.filter(v => v.id === id)),
                        ...publicClips.filter(v => !ranked.has(v.id))];
-  const [channel, setChannel] = useState(user),
-    [channelTab, setChannelTab] = useState("Видео"),
-    [customizing, setCustomizing] = useState(false);
+  const [channel, setChannel] = useState(entry.get("channel") || user);
   const showChannel = (owner: string) => {
     setChannel(owner);
-    setChannelTab("Видео");
-    setCustomizing(false);
     navigate("channel");
+    window.history.replaceState(null, "", "?channel=" + encodeURIComponent(owner));
   };
-  const channelName =
-    m.accounts.find((a) => a.id === channel)?.name || (channel === demo ? "Демоавтор" : channel);
-  const brand = m.branding[channel] || {};
-  const isOwner = channel === user && user !== "guest";
   function libraryProgress(v: Clip) {
     const last = recent.find((h) => h.id === v.id);
     return last?.duration ? Math.min(100, (last.time / last.duration) * 100) : v.progress;
@@ -1468,180 +1452,28 @@ export default function App({ state }: { state: ServerState }) {
     );
   else if (page === "home")
     body = <HomePage key={homeKey} settings={settings} accounts={m.accounts} videos={recommended} openVideo={open} navigate={navigate} />;
-  else if (page === "channel")
+  else if (page === "channel" || (page === "profile" && account)) {
+    const owner = page === "profile" ? user : channel;
     body = (
-      <section className="channel-page">
-        <div className="channel-banner">
-          {brand.banner && <img src={brand.banner} alt="Обложка канала" />}
-        </div>
-        <div className="channel-heading">
-          <span className="channel-avatar">
-            {brand.avatar ? (
-              <img src={brand.avatar} alt="Аватар канала" />
-            ) : (
-              channelName.slice(0, 1)
-            )}
-          </span>
-          <h1>{channelName}</h1>
-          {isOwner && (
-            <button onClick={() => setCustomizing(!customizing)}>
-              {customizing ? "Готово" : "Оформить канал"}
-            </button>
-          )}
-        </div>
-        {isOwner && customizing && (
-          <div className="channel-settings">
-            {(["avatar", "banner"] as const).map((key) => (
-              <label key={key}>
-                {key === "avatar" ? "Аватар канала" : "Обложка канала"}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    try {
-                      const data = await imageCover(
-                        file,
-                        key === "avatar" ? 192 : 1200,
-                        key === "avatar" ? 192 : 320,
-                      );
-                      setM((s) => ({
-                        ...s,
-                        branding: {
-                          ...s.branding,
-                          [channel]: { ...s.branding[channel], [key]: data },
-                        },
-                      }));
-                    } catch {
-                      setMsg("Не удалось прочитать изображение");
-                    }
-                  }}
-                />
-              </label>
-            ))}
-          </div>
-        )}
-        <nav className="tools">
-          {["Видео", "Подборки", "Сообщество"].map((tab) => (
-            <button key={tab} aria-pressed={channelTab === tab} onClick={() => setChannelTab(tab)}>
-              {tab}
-            </button>
-          ))}
-        </nav>
-        {channelTab === "Видео" ? (
-          grid(visible.filter((v) => v.owner === channel))
-        ) : channelTab === "Подборки" ? (
-          <section>
-            {m.groups
-              .filter((g) => g.owner === channel)
-              .map((g) => (
-                <p key={g.id}>
-                  <a href={"?group=" + g.id}>{g.name}</a>
-                </p>
-              ))}
-            {!m.groups.some((g) => g.owner === channel) && <p>Доступных подборок пока нет.</p>}
-          </section>
-        ) : (
-          <>
-            {isOwner && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const text = String(new FormData(e.currentTarget).get("post")).trim();
-                  if (!text) return;
-                  const post = { id: crypto.randomUUID(), owner: user, text, date: Date.now() };
-                  setM((s) => ({ ...s, posts: [post, ...s.posts] }));
-                  e.currentTarget.reset();
-                }}
-              >
-                <label>
-                  Новая запись
-                  <textarea
-                    name="post"
-                    required
-                    maxLength={5000}
-                    rows={3}
-                    placeholder="Чем хотите поделиться?"
-                  />
-                </label>
-                <button className="primary">Опубликовать</button>
-              </form>
-            )}
-            {!m.posts.some((p) => p.owner === channel) && (
-              <p className="empty">На канале пока нет записей</p>
-            )}
-            {m.posts
-              .filter((p) => p.owner === channel)
-              .map((post) => (
-                <article className="channel-post" key={post.id}>
-                  <header>
-                    {brand.avatar && <img className="post-avatar" src={brand.avatar} alt="" />}
-                    <strong>{channelName}</strong> ·{" "}
-                    <time dateTime={new Date(post.date).toISOString()}>
-                      {new Date(post.date).toLocaleString("ru-RU")}
-                    </time>
-                  </header>
-                  <p>{post.text}</p>
-                  {isOwner && (
-                    <button
-                      onClick={() =>
-                        setM((s) => ({ ...s, posts: s.posts.filter((p) => p.id !== post.id) }))
-                      }
-                    >
-                      Удалить запись
-                    </button>
-                  )}
-                </article>
-              ))}
-          </>
-        )}
-      </section>
+      <ChannelPage
+        key={owner}
+        owner={owner}
+        user={user}
+        model={m}
+        update={setM}
+        videos={visible.filter((v) => v.owner === owner)}
+        grid={grid}
+        upload={() => navigate("upload")}
+        createGroup={() => setCreateKind("collections")}
+        follow={() => toggle("follows", user + ":" + owner)}
+        notify={setMsg}
+        logout={logout}
+      />
     );
+  }
   else if (page === "settings")
     body = <SettingsPage settings={settings} change={change} saved={saved} />;
-  else if (page === "profile")
-    body = (
-      <>
-        {account && <PageTitle
-          title={name}
-          subtitle="Личный профиль"
-          actions={<button onClick={() => showChannel(user)}>Мой канал</button>}
-        />}
-        {account ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const fields = new FormData(e.currentTarget);
-              const n = String(fields.get("name")).trim();
-              const interests = fields.getAll("interests").map(String);
-              if (n)
-                setM((s) => ({
-                  ...s,
-                  accounts: s.accounts.map((a) =>
-                    a.id === user ? { ...a, name: n, interests } : a,
-                  ),
-                  clips: s.clips.map((v) => (v.owner === user ? { ...v, author: n } : v)),
-                }));
-              setMsg("Профиль сохранён");
-            }}
-          >
-            <label>
-              Имя профиля
-              <input required name="name" defaultValue={name} />
-            </label>
-            <p>{account.email}</p>
-            <InterestFields key={account.id} selected={account.interests} />
-            <button>Сохранить изменения</button>
-            <button type="button" onClick={() => logout()}>
-              Выйти
-            </button>
-          </form>
-        ) : (
-          authForm
-        )}
-      </>
-    );
+  else if (page === "profile") body = authForm;
   else if (page === "upload") body = user === "guest" ? authForm : upload;
   else if (page === "library")
     body = (
@@ -2046,10 +1878,8 @@ export default function App({ state }: { state: ServerState }) {
         })}
       </>
     );
-  else if (page === "live") body = <>
-    <PageTitle title="Прямая трансляция" />
-    <Live user={user} accounts={m.accounts} />
-  </>;
+  else if (page === "live")
+    body = <Live user={user} accounts={m.accounts} branding={m.branding} />;
   else {
     const subs = page === "subscriptions";
 
@@ -2067,7 +1897,7 @@ export default function App({ state }: { state: ServerState }) {
     <BookmarkContext.Provider value={{ items: watchLater?.items ?? [], toggle: toggleBookmark }}>
       <div className={collapsed ? "platform collapsed" : "platform"}>
       <Header
-        onNavigate={navigate}
+        onNavigate={(page) => page === "channel" ? showChannel(user) : navigate(page)}
         avatar={m.branding[user]?.avatar}
         initials={name.slice(0, 1)}
         notices={m.notices[user] || []}
@@ -2092,7 +1922,7 @@ export default function App({ state }: { state: ServerState }) {
         model={m} videos={visible} subscriptions={subscriptions}
         guest={user === "guest"} showChannel={showChannel} />
       <main className="platform-content">
-        <div className={page === "home" || page === "settings" ? "" : page==="player" ? "watch-view" : "studio"}>{body}</div>
+        <div className={page === "home" || page === "settings" || page === "channel" || page === "live" || (page === "profile" && account) ? "" : page==="player" ? "watch-view" : "studio"}>{body}</div>
       </main>
       </div>
       {createKind && (

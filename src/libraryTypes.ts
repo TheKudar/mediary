@@ -28,6 +28,7 @@ export type Clip = VideoItem & {
   local?: boolean;
 };
 export type Account = {
+  subscribers?: number;
   interests?: string[];
   id: string;
   name: string;
@@ -48,7 +49,7 @@ export type ChannelPost = { id: string; owner: string; text: string; date: numbe
 export type Model = {
   studioCatalog?: boolean;
   posts: ChannelPost[];
-  branding: Record<string, { avatar?: string; banner?: string }>;
+  branding: Record<string, { avatar?: string; banner?: string; description?: string }>;
   accounts: Account[];
   clips: Clip[];
   groups: Group[];
