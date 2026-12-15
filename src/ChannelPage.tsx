@@ -263,7 +263,13 @@ export default function ChannelPage({
       <div className="channel-layout">
         <div className="channel-main">
           {stream ? (
-            <LivePlayer channel={owner} />
+            <>
+              <LivePlayer channel={owner} />
+              {account?.stream && <div className="stream-caption">
+                <strong>{account.stream.title}</strong>
+                <span>{account.stream.category}</span>
+              </div>}
+            </>
           ) : (
             <Cover banner={brand.banner}>
               {account && (

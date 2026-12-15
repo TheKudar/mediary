@@ -5,6 +5,7 @@
 @import "./preferences.css";
 @import "./channel.css";
 @import "./live.css";
+@import "./playback.css";
 
 @layer base {
   html {

@@ -78,6 +78,12 @@ public class LibraryQueryService {
                             .addObject()
                             .put("id", id)
                             .put("name", row.get("name").toString());
+            var stream = document.path("stream");
+            if (stream.path("title").isTextual() && stream.path("category").isTextual()) {
+                profile.putObject("stream")
+                        .put("title", stream.path("title").asText())
+                        .put("category", stream.path("category").asText());
+            }
             if (isOwner) {
                 profile.put("email", row.get("email").toString());
                 profile.set("interests", document.path("interests"));

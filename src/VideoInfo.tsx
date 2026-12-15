@@ -4,7 +4,6 @@ import {
   Check,
   Eye,
   Heart,
-  ListPlus,
   LogIn,
   MessageCircle,
   Send,
@@ -130,10 +129,7 @@ export function VideoInfo({
             <Bookmark size={17} fill={saved ? "currentColor" : "none"} />
             <span>{saved ? "Сохранено" : "Сохранить"}</span>
           </button>
-          <label className="watch-collection" title="Добавить в подборку">
-            <ListPlus size={19} />
-            {collection}
-          </label>
+          {collection}
           <button title="Скопировать ссылку на видео" aria-label="Поделиться" onClick={share}>
             {copied ? <Check size={17} /> : <Share2 size={17} />}
           </button>

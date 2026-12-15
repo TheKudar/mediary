@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import LivePlayer from "./LivePlayer";
 import ObsSettings from "./ObsSettings";
+import StreamEditor, { type StreamDetails } from "./StreamEditor";
 import {
   Activity,
   ChevronDown,
@@ -81,14 +82,19 @@ export default function Live({
   user,
   accounts,
   branding,
+  selected,
+  selectChannel,
+  categories,
+  saveStream,
 }: {
   user: string;
   accounts: Account[];
   branding: Model["branding"];
+  selected: string;
+  selectChannel: (owner: string) => void;
+  categories: string[];
+  saveStream: (details: StreamDetails) => void;
 }) {
-  const [selected, setChannel] = useState(
-    () => new URLSearchParams(location.search).get("live") || (user === "guest" ? "" : user),
-  );
   const account = selected ? accounts.find((a) => a.id === selected) : accounts[0];
   const channel = account?.id;
   const mine = channel === user && user !== "guest";
@@ -109,14 +115,7 @@ export default function Live({
             <select
               aria-label="Канал"
               value={channel || ""}
-              onChange={(e) => {
-                setChannel(e.target.value);
-                window.history.replaceState(
-                  null,
-                  "",
-                  "?live=" + encodeURIComponent(e.target.value),
-                );
-              }}
+              onChange={(e) => selectChannel(e.target.value)}
             >
               {!channel && (
                 <option value="" disabled>
@@ -161,6 +160,7 @@ export default function Live({
             <header className="live-heading">
               <MonitorPlay size={18} />
               <h2>{mine ? "Предпросмотр трансляции" : account.name}</h2>
+              {mine && <StreamEditor account={account} categories={categories} save={saveStream}/>}
             </header>
             <div className="stream-stage">
               {brand?.banner && (
@@ -172,6 +172,10 @@ export default function Live({
               )}
               <LivePlayer channel={channel} />
             </div>
+            {(mine || account.stream) && <div className="stream-caption">
+              <strong>{account.stream?.title || "Эфир канала " + account.name}</strong>
+              <span>{account.stream?.category || "Категория не выбрана"}</span>
+            </div>}
           </section>
           {mine && <ObsSettings user={user} />}
           <LiveChat channel={channel} user={user} />

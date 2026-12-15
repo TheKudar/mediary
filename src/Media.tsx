@@ -16,6 +16,7 @@ import {
   Languages,
   ListVideo,
   Maximize,
+  Minimize2,
   Minimize,
   Monitor,
   Pause,
@@ -64,12 +65,18 @@ export default function Media({
   clip,
   start,
   onProgress,
+  onPlayingChange,
+  mini = false,
+  minimize,
   children,
 }: {
   preferences: Preferences;
   clip: Clip;
   start: number;
   onProgress: (time: number, duration: number) => void;
+  onPlayingChange?: (playing: boolean) => void;
+  mini?: boolean;
+  minimize?: () => void;
   children?: ReactNode;
 }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -77,6 +84,9 @@ export default function Media({
   const gear = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const [settings, setSettings] = useState(false);
+  useEffect(() => {
+    setSettings(false);
+  }, [mini]);
   const [playing, setPlaying] = useState(false);
   const [idle, setIdle] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -306,17 +316,20 @@ export default function Media({
           src={src + (quality === "480" ? "?quality=480" : "")}
           onPlaying={() => {
             setPlaying(true);
+            onPlayingChange?.(true);
             setError("");
             wake();
             playback.start();
           }}
           onPause={(e) => {
             setPlaying(false);
+            onPlayingChange?.(false);
             playback.update(e.currentTarget);
             playback.flush();
           }}
           onEnded={(e) => {
             setPlaying(false);
+            onPlayingChange?.(false);
             playback.update(e.currentTarget);
             playback.flush();
           }}
@@ -324,6 +337,7 @@ export default function Media({
           onError={() => {
             setError("Браузер не смог воспроизвести файл");
             setPlaying(false);
+            onPlayingChange?.(false);
           }}
           onLoadedMetadata={(e) => {
             const video = e.currentTarget;
@@ -439,6 +453,11 @@ export default function Media({
             >
               <Settings />
             </button>
+            {minimize && !mini && !fullscreen && (
+              <button title="Мини-плеер" aria-label="Мини-плеер" onClick={minimize}>
+                <Minimize2 />
+              </button>
+            )}
             {document.pictureInPictureEnabled && (
               <button
                 className="movie-pip"
@@ -549,8 +568,8 @@ export default function Media({
           </div>
         )}
       </div>
-      {children}
-      {!!clip.chapters?.length && (
+      {!mini && children}
+      {!mini && !!clip.chapters?.length && (
         <details className="movie-extra">
           <summary>
             <ListVideo size={18} />
@@ -567,7 +586,7 @@ export default function Media({
           </div>
         </details>
       )}
-      {transcript && (
+      {!mini && transcript && (
         <details className="movie-extra" open={children ? undefined : true}>
           <summary>
             <TextQuote size={18} />

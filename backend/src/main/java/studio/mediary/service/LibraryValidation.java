@@ -22,6 +22,11 @@ final class LibraryValidation {
                 List.of("likes", "dislikes", "saved", "follows", "interests", "folderList"))
             strings(document.path(field));
         check(document.path("brand").isObject(), HttpStatus.BAD_REQUEST);
+        if (document.has("stream")) {
+            var stream = document.path("stream");
+            checkText(stream.path("title"), 100);
+            checkText(stream.path("category"), 50);
+        }
         for (var clip : document.path("clips")) {
             strings(clip.path("tags"));
             strings(clip.path("invites"));
@@ -39,6 +44,11 @@ final class LibraryValidation {
             check(
                     comment.path("text").isTextual() && !comment.path("key").asText().isBlank(),
                     HttpStatus.BAD_REQUEST);
+    }
+
+    private static void checkText(JsonNode value, int limit) {
+        check(value.isTextual() && !value.asText().isBlank() && value.asText().length() <= limit,
+                HttpStatus.BAD_REQUEST);
     }
 
     private static void strings(JsonNode items) {

@@ -28,6 +28,7 @@ export type Clip = VideoItem & {
   local?: boolean;
 };
 export type Account = {
+  stream?: { title: string; category: string };
   subscribers?: number;
   interests?: string[];
   id: string;

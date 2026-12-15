@@ -1,3 +1,6 @@
+import ProfileMenu from "./ProfileMenu";
+import CollectionPicker from "./CollectionPicker";
+import VideoPreview from "./VideoPreview";
 import WatchLater from "./WatchLater";
 import Media from "./Media";
 import SettingsPage from "./SettingsPage";
@@ -46,6 +49,7 @@ import {
   List,
   Lock,
   Menu,
+  Maximize2,
   MessageCircle,
   Mic2,
   Moon,
@@ -115,7 +119,8 @@ function Header({
   theme,
   toggleTheme,
   avatar,
-  initials,
+  name,
+  logout,
   notices,
   notificationsOpen,
   setNotificationsOpen,
@@ -129,7 +134,8 @@ function Header({
   setQuery: (v: string) => void;
   theme: string;
   toggleTheme: () => void;
-  initials: string;
+  name: string;
+  logout: () => void;
   avatar?: string;
   notices: string[];
   notificationsOpen: boolean;
@@ -240,14 +246,13 @@ function Header({
                 </div>
               )}
             </div>
-            <button
-              aria-label="Мой канал"
-              title="Мой канал"
-              onClick={() => onNavigate("channel")}
-              className="user-bubble"
-            >
-              {avatar ? <img className="channel-mini" src={avatar} alt="" /> : initials}
-            </button>
+            <ProfileMenu
+              name={name}
+              avatar={avatar}
+              navigate={onNavigate}
+              closeNotices={() => setNotificationsOpen(false)}
+              logout={logout}
+            />
           </>
         )}
       </div>
@@ -278,22 +283,22 @@ function Sidebar({
 }) {
   const { active } = useStreams();
   const live = new Map(active?.map((stream) => [stream.channel, stream.viewers]));
-  const names = new Map(model.accounts.map((account) => [account.id, account.name]));
+  const byId = new Map(model.accounts.map((account) => [account.id, account]));
   const channels = new Map<string, { name: string; category: string }>();
   for (const stream of active || []) {
-    const name = names.get(stream.channel);
-    if (name && subscriptions.has(stream.channel))
-      channels.set(stream.channel, { name, category: "В эфире" });
+    const account = byId.get(stream.channel);
+    if (account && subscriptions.has(stream.channel))
+      channels.set(stream.channel, { name: account.name, category: account.stream?.category || "В эфире" });
   }
   for (const video of videos) {
     if (subscriptions.has(video.owner) && !channels.has(video.owner))
       channels.set(video.owner, {
-        name: names.get(video.owner) || video.author,
+        name: byId.get(video.owner)?.name || video.author,
         category: video.category,
       });
   }
   for (const id of subscriptions) {
-    const name = names.get(id);
+    const name = byId.get(id)?.name;
     if (name && !channels.has(id)) channels.set(id, { name, category: "" });
   }
   const section = (items: typeof navTop) =>
@@ -390,12 +395,14 @@ function VideoCard({
   selected = false,
   onSelect,
   compact = false,
+  resumeAt,
 }: {
   video: VideoItem;
   onOpen: () => void;
   selected?: boolean;
   onSelect?: () => void;
   compact?: boolean;
+  resumeAt?: number;
 }) {
   const bookmarks = useContext(BookmarkContext);
   const bookmarked = bookmarks?.items.includes(video.id) ?? false;
@@ -404,15 +411,9 @@ function VideoCard({
     <article
       className={`group min-w-0 ${selected ? "rounded-2xl ring-2 ring-[var(--text)] ring-offset-4 ring-offset-[var(--bg)]" : ""}`}
     >
-      <div
-        className={`relative overflow-hidden rounded-2xl bg-[var(--surface-2)] ${compact ? "aspect-[16/9]" : "aspect-video"}`}
+      <VideoPreview video={video}
+        className={`relative block overflow-hidden rounded-2xl bg-[var(--surface-2)] ${compact ? "aspect-[16/9]" : "aspect-video"}`}
       >
-        <img
-          src={video.image}
-          alt=""
-          className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.035]"
-        />
-
         {onSelect && (
           <button
             aria-label="Выбрать видео"
@@ -441,13 +442,14 @@ function VideoCard({
             <Bookmark size={18} strokeWidth={1.8} fill={bookmarked ? "currentColor" : "none"} aria-hidden="true" />
           </button>
         )}
+        {resumeAt != null && <span className="resume-badge"><Play size={12} fill="currentColor" />С {clock(resumeAt)}</span>}
         <DurationBadge video={video} />
-        {video.progress && (
-          <div className="clip-progress absolute inset-x-0 bottom-0 h-1 bg-white/20">
-            <div style={{ width: `${video.progress}%` }} className="h-full bg-[var(--accent)]" />
-          </div>
+        {!!video.progress && (
+          <span className="clip-progress absolute inset-x-0 bottom-0 h-1 bg-white/20">
+            <span style={{ width: `${video.progress}%` }} className="block h-full bg-[var(--accent)]" />
+          </span>
         )}
-      </div>
+      </VideoPreview>
       <div className="mt-3 flex gap-2.5">
         {!compact && (
           <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--surface-3)] text-[10px] font-bold text-[var(--text)]">
@@ -534,7 +536,7 @@ function Featured({
   const items = [
     ...(active || []).flatMap((stream) => {
       const account = accounts.find((a) => a.id === stream.channel);
-      return account ? [{ id: stream.channel, title: account.name, stream, video: null }] : [];
+      return account ? [{ id: stream.channel, title: account.stream?.title || account.name, account, stream, video: null }] : [];
     }),
     ...videos.map((video) => ({ id: String(video.id), title: video.title, video, stream: null })),
   ].slice(0, 8);
@@ -588,8 +590,11 @@ function Featured({
             </>
           ) : (
             <>
-              <Eye size={16} />
-              {viewerLabel(stream.viewers)}
+              {item.account.stream && <>
+                <strong>{item.account.name}</strong>
+                <span>{item.account.stream.category}</span>
+              </>}
+              <span className="flex items-center gap-1"><Eye size={16} />{viewerLabel(stream.viewers)}</span>
             </>
           )}
         </div>
@@ -643,16 +648,18 @@ function Featured({
 }
 
 function HomePage({
+  unfinished,
   settings,
   accounts,
   videos,
   openVideo,
   navigate,
 }: {
+  unfinished: {video: Clip; time: number}[];
   settings: Preferences;
   accounts: ServerState["model"]["accounts"];
   videos: Clip[];
-  openVideo: (v: VideoItem) => void;
+  openVideo: (v: VideoItem, time?: number) => void;
   navigate: (p: Page) => void;
 }) {
   const [category, setCategory] = useState<string | null>(() =>
@@ -678,6 +685,18 @@ function HomePage({
   return (
     <div className="discovery">
       {settings.featured && <Featured accounts={accounts} videos={videos} openVideo={openVideo} />}
+      {category === "Все" && unfinished.length > 0 && (
+        <section aria-label="Продолжить просмотр">
+          <div className="section-rule">
+            <h2><History size={21} />Продолжить просмотр</h2>
+          </div>
+          <div className="home-video-grid grid gap-x-4 gap-y-7 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {unfinished.map(({video, time}) => (
+              <VideoCard key={video.id} video={video} resumeAt={time} onOpen={() => openVideo(video, time)} />
+            ))}
+          </div>
+        </section>
+      )}
       {settings.categories && (
         <section>
           <div className="section-rule">
@@ -806,6 +825,10 @@ function HomePage({
 
 const demo = "demo";
 const clock = (n: number) => Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
+function canResume(visit: {time: number; duration: number}) {
+  return visit.time >= 1 && visit.time < visit.duration * 0.95;
+}
+
 export default function App({ state }: { state: ServerState }) {
   const [msg, setMsg] = useState("");
   const { model: m, setModel: setM, logout } = useLibrary(state, setMsg);
@@ -824,7 +847,10 @@ export default function App({ state }: { state: ServerState }) {
     [homeKey, setHomeKey] = useState(0),
     [bell, setBell] = useState(false);
   const [id, setId] = useState(Number(entry.get("video")) || 1),
-    [start, setStart] = useState(0),
+    [start, setStart] = useState(() => {
+      const latest = m.visits.slice().reverse().find(v => v.id === id && v.user === user);
+      return latest && canResume(latest) ? latest.time : 0;
+    }),
     [group, setGroup] = useState(""),
     [folder, setFolder] = useState(""),
     [category, setCategory] = useState(""),
@@ -854,12 +880,20 @@ export default function App({ state }: { state: ServerState }) {
     const t = setTimeout(() => setMsg(""), 3500);
     return () => clearTimeout(t);
   }, [msg]);
+  const [mini, setMini] = useState(false);
+  const [liveChannel, setLiveChannel] = useState(entry.get("live") || (user === "guest" ? "" : user));
+  const selectLiveChannel = (owner: string) => {
+    setLiveChannel(owner);
+    window.history.replaceState(null, "", "?live=" + encodeURIComponent(owner));
+  };
+  const playing = useRef(false);
   const navigate = (p: Page) => {
     if (p === "analytics") {
       location.assign(studioUrl());
       return;
     }
-    if (p !== "player") window.history.replaceState(null, "", p === "settings" ? "?settings" : location.pathname);
+    if (p === "live") selectLiveChannel(user === "guest" ? "" : user);
+    else if (p !== "player") window.history.replaceState(null, "", p === "settings" ? "?settings" : location.pathname);
     if (
       user === "guest" &&
       [
@@ -876,6 +910,8 @@ export default function App({ state }: { state: ServerState }) {
       setHomeKey(key => key + 1);
       setShared(null);
     }
+    if (p === "player" || p === "live") setMini(false);
+    else if (page === "player") setMini(playing.current);
     setPage(p);
     setStep(1);
     setSavedTab(false);
@@ -904,16 +940,34 @@ export default function App({ state }: { state: ServerState }) {
   const own = visible.filter((v) => v.owner === user);
   const groups = m.groups.filter((g) => g.owner === user);
   const folders = m.folders[user] || [];
+  const restoreVideo = (videoId: number) => {
+    window.history.replaceState(null, "", "?video=" + videoId);
+    navigate("player");
+  };
   const open = (v: VideoItem, time = 0) => {
-    window.history.replaceState(null, "", "?video=" + v.id);
+    if (mini && id === v.id) {
+      restoreVideo(id);
+      return;
+    }
+    playing.current = false;
     setId(v.id);
     setStart(time);
-    navigate("player");
-    setM((s) => ({
-      ...s,
-      visits: [...s.visits, { id: v.id, user, time, duration: 0, date: Date.now() }],
-    }));
+    restoreVideo(v.id);
   };
+  function recordProgress(time: number, duration: number) {
+    if (duration <= 0 || time <= 0) return;
+    setM(s => {
+      const last = s.visits[s.visits.length - 1];
+      const same = last?.id === id && last.user === user;
+      if (
+        same && Math.floor(last.time) === Math.floor(time) &&
+        last.duration === duration && canResume(last) === canResume({ time, duration })
+      ) return s;
+      const earlier = same ? s.visits.slice(0, -1) : s.visits;
+      const visit = {id, user, time, duration, date: Date.now()};
+      return {...s, visits: [...earlier, visit]};
+    });
+  }
   const changeClip = (updated: Clip) =>
     setM((s) => ({ ...s, clips: s.clips.map((v) => (v.id === updated.id ? updated : v)) }));
   const isWatchLater = (g: Group) => g.owner === user && g.kind === "collections" && g.name === "Смотреть позже";
@@ -962,29 +1016,27 @@ export default function App({ state }: { state: ServerState }) {
       };
     });
   };
-  const groupsSelect = (v: Clip) => (
-    <select
-      aria-label="Добавить в подборку"
-      value=""
-      onChange={(e) => {
-        const g = groups.find((g) => g.id === e.target.value);
-        if (g) {
-          updateGroup({ ...g, items: [...new Set([...g.items, v.id])] });
-          setMsg("Сохранено в «" + g.name + "»");
-        } else navigate("collections");
-      }}
-    >
-      <option value="" disabled>
-        Добавить в подборку
-      </option>
-      {groups.map((g) => (
-        <option key={g.id} value={g.id}>
-          {g.name}
-        </option>
-      ))}
-      <option value="+">Создать подборку…</option>
-    </select>
-  );
+  function saveToCollection(videoId: number, target: Group | "later" | "new") {
+    if (user === "guest") {
+      setAuth("login");
+      navigate("profile");
+      window.history.replaceState(null, "", "?login&next=video&id=" + videoId);
+      return;
+    }
+    if (target === "new") {
+      setCreateKind("collections");
+      return;
+    }
+    if (target === "later") {
+      if (!watchLater?.items.includes(videoId)) toggleBookmark(videoId);
+      setMsg("Сохранено в «Смотреть позже»");
+      return;
+    }
+    if (!target.items.includes(videoId)) {
+      updateGroup({ ...target, items: [...target.items, videoId] });
+      setMsg("Сохранено в «" + target.name + "»");
+    }
+  }
   const savedIds = new Set(
     visible.filter((v) => m.saved.includes(user + ":" + v.id)).map((v) => v.id),
   );
@@ -1394,6 +1446,11 @@ export default function App({ state }: { state: ServerState }) {
   const recent = [...new Map(visits.map((h) => [h.id, h])).values()].sort(
     (a, b) => b.date - a.date,
   );
+  const unfinished = recent.flatMap(h => {
+    if (!canResume(h)) return [];
+    const video = visible.find(v => v.id === h.id);
+    return video ? [{video: {...video, progress: 100 * h.time / h.duration}, time: h.time}] : [];
+  }).slice(0, 4);
   const [ranking, setRanking] = useState<number[]>([]);
   useEffect(() => {
     const controller = new AbortController();
@@ -1434,6 +1491,80 @@ export default function App({ state }: { state: ServerState }) {
         .catch(() => setMsg("Подборка недоступна"));
   }, []);
   const activeGroup = groups.find((g) => g.id === group);
+  const watch = (page === "player" || mini) && clip && (
+    <div className={mini ? "watch-view mini-player" : "watch-view"}>
+      <div className="watch-layout">
+        <section className="watch-main">
+          <Media
+            preferences={settings}
+            key={id}
+            clip={clip}
+            start={start}
+            onProgress={recordProgress}
+            onPlayingChange={value => { playing.current = value; }}
+            mini={mini}
+            minimize={() => {
+              navigate("home");
+              setMini(true);
+            }}
+          >
+            <VideoInfo
+              clip={clip}
+              model={m}
+              user={user}
+              notify={setMsg}
+              openChannel={() => showChannel(clip.owner)}
+              toggle={toggle}
+              reactTo={reactTo}
+              collection={
+                <CollectionPicker
+                  videoId={clip.id}
+                  groups={groups.filter(g => !isWatchLater(g))}
+                  watchLater={watchLater}
+                  onChoose={target => saveToCollection(clip.id, target)}
+                />
+              }
+            />
+          </Media>
+        </section>
+        {mini ? (
+          <div className="mini-player-bar">
+            <button onClick={() => restoreVideo(id)} title="Развернуть видео" aria-label="Развернуть видео">
+              <Maximize2 size={16}/><span className="truncate">{clip.title}</span>
+            </button>
+            <button aria-label="Закрыть мини-плеер" title="Закрыть мини-плеер" onClick={() => setMini(false)}>
+              <X size={17}/>
+            </button>
+          </div>
+        ) : <aside className="watch-side">
+          <VideoComments key={id} clip={clip} model={m} user={user} notify={setMsg} update={setM} />
+          <section className="watch-related">
+            <h2>
+              <Sparkles size={18} />
+              Рекомендуем вам
+            </h2>
+            <LiveRecommendations accounts={m.accounts} limit={6} compact />
+            {recommended
+              .filter((v) => v.id !== id)
+              .slice(0, 6)
+              .map((v) => (
+                <button key={v.id} onClick={() => open(v)}>
+                  <VideoPreview className="thumb-wrap related-thumb" video={v}>
+                    <DurationBadge video={v} />
+                  </VideoPreview>
+                  <span>
+                    <strong>{v.title}</strong>
+                    <small>
+                      {v.author} · {v.category}
+                    </small>
+                  </span>
+                </button>
+              ))}
+          </section>
+        </aside>}
+      </div>
+    </div>
+  );
   let body;
   if (shared && page === "home")
     body = (
@@ -1451,7 +1582,7 @@ export default function App({ state }: { state: ServerState }) {
       </>
     );
   else if (page === "home")
-    body = <HomePage key={homeKey} settings={settings} accounts={m.accounts} videos={recommended} openVideo={open} navigate={navigate} />;
+    body = <HomePage unfinished={unfinished} key={homeKey} settings={settings} accounts={m.accounts} videos={recommended} openVideo={open} navigate={navigate} />;
   else if (page === "channel" || (page === "profile" && account)) {
     const owner = page === "profile" ? user : channel;
     body = (
@@ -1600,71 +1731,7 @@ export default function App({ state }: { state: ServerState }) {
         )}
       </>
     );
-  else if (page === "player" && clip)
-    body = (
-      <div className="watch-layout">
-        <section className="watch-main">
-          <Media
-            preferences={settings}
-            key={id}
-            clip={clip}
-            start={start}
-            onProgress={(time, duration) =>
-              setM((s) => {
-                const h = s.visits[s.visits.length - 1];
-                if (
-                  !h ||
-                  h.id !== id ||
-                  h.user !== user ||
-                  (Math.floor(h.time) === Math.floor(time) && h.duration === duration)
-                )
-                  return s;
-                return { ...s, visits: [...s.visits.slice(0, -1), { ...h, time, duration }] };
-              })
-            }
-          >
-            <VideoInfo
-              clip={clip}
-              model={m}
-              user={user}
-              notify={setMsg}
-              openChannel={() => showChannel(clip.owner)}
-              toggle={toggle}
-              reactTo={reactTo}
-              collection={groupsSelect(clip)}
-            />
-          </Media>
-        </section>
-        <aside className="watch-side">
-          <VideoComments key={id} clip={clip} model={m} user={user} notify={setMsg} update={setM} />
-          <section className="watch-related">
-            <h2>
-              <Sparkles size={18} />
-              Рекомендуем вам
-            </h2>
-            <LiveRecommendations accounts={m.accounts} limit={6} compact />
-            {recommended
-              .filter((v) => v.id !== id)
-              .slice(0, 6)
-              .map((v) => (
-                <button key={v.id} onClick={() => open(v)}>
-                  <span className="thumb-wrap related-thumb">
-                    <img src={v.image} alt="" />
-                    <DurationBadge video={v} />
-                  </span>
-                  <span>
-                    <strong>{v.title}</strong>
-                    <small>
-                      {v.author} · {v.category}
-                    </small>
-                  </span>
-                </button>
-              ))}
-          </section>
-        </aside>
-      </div>
-    );
-  else if (page === "player") body = <p>Видео недоступно.</p>;
+  else if (page === "player") body = clip ? null : <p>Видео недоступно.</p>;
   else if (page === "collections" && activeGroup?.name === "Смотреть позже")
     body = <WatchLater group={activeGroup} videos={visible} back={() => setGroup("")} open={open} update={updateGroup} />;
   else if (page === "collections" || page === "playlists")
@@ -1860,18 +1927,17 @@ export default function App({ state }: { state: ServerState }) {
           const video = visible.find((v) => v.id === h.id);
           if (!video) return null;
           return (
-            <button className="history-entry" key={h.id} onClick={() => open(video, h.time)}>
-              <span className="history-cover">
-                <img src={video.image} alt="" loading="lazy" />
+            <button className="history-entry" key={h.id} onClick={() => open(video, canResume(h) ? h.time : 0)}>
+              <VideoPreview className="history-cover" video={video}>
                 <DurationBadge video={video} />
                 {h.duration > 0 && (
                   <progress aria-label="Прогресс просмотра" value={h.time} max={h.duration} />
                 )}
-              </span>
+              </VideoPreview>
               <span className="history-caption">
                 <strong>{video.title}</strong>
                 <small>{video.author}</small>
-                <span>Продолжить с {clock(h.time)}</span>
+                <span>{canResume(h) ? "Продолжить с " + clock(h.time) : "Смотреть сначала"}</span>
               </span>
             </button>
           );
@@ -1879,7 +1945,12 @@ export default function App({ state }: { state: ServerState }) {
       </>
     );
   else if (page === "live")
-    body = <Live user={user} accounts={m.accounts} branding={m.branding} />;
+    body = <Live user={user} accounts={m.accounts} branding={m.branding}
+      selected={liveChannel} selectChannel={selectLiveChannel}
+      categories={[...new Set(["Общение", ...categoryArt, ...interestOptions, ...visible.map(v => v.category)])]}
+      saveStream={stream => setM(s => ({
+        ...s, accounts: s.accounts.map(a => a.id === user ? {...a, stream} : a),
+      }))} />;
   else {
     const subs = page === "subscriptions";
 
@@ -1899,7 +1970,8 @@ export default function App({ state }: { state: ServerState }) {
       <Header
         onNavigate={(page) => page === "channel" ? showChannel(user) : navigate(page)}
         avatar={m.branding[user]?.avatar}
-        initials={name.slice(0, 1)}
+        name={name}
+        logout={logout}
         notices={m.notices[user] || []}
         query={query}
         setQuery={setQuery}
@@ -1922,7 +1994,16 @@ export default function App({ state }: { state: ServerState }) {
         model={m} videos={visible} subscriptions={subscriptions}
         guest={user === "guest"} showChannel={showChannel} />
       <main className="platform-content">
-        <div className={page === "home" || page === "settings" || page === "channel" || page === "live" || (page === "profile" && account) ? "" : page==="player" ? "watch-view" : "studio"}>{body}</div>
+        {watch}
+        <div
+          className={page === "home" || page === "settings" || page === "channel" || page === "live" || (page === "profile" && account) ? "" : "studio"}
+          onPlay={event => {
+            // A channel broadcast or upload preview takes over playback. Silent cards do not.
+            if (mini && event.target instanceof HTMLVideoElement && !event.target.muted) setMini(false);
+          }}
+        >
+          {body}
+        </div>
       </main>
       </div>
       {createKind && (
@@ -1941,18 +2022,20 @@ export default function App({ state }: { state: ServerState }) {
               setSavedTab(false);
             } else {
               const id = crypto.randomUUID();
+              const fromVideo = page === "player" && clip && createKind === "collections";
               const g = {
                 id,
                 name,
                 description,
                 visibility,
-                items: [],
+                items: fromVideo ? [clip.id] : [],
                 kind: createKind,
                 owner: user,
               };
               setM((s) => ({ ...s, groups: [...s.groups, g] }));
               setPickVideo(false);
-              setGroup(id);
+              if (fromVideo) setMsg("Сохранено в «" + name + "»");
+              else setGroup(id);
             }
           }}
         />

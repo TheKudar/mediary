@@ -1,6 +1,7 @@
 ﻿import { ArrowLeft, ArrowUp, Clock3, LockKeyhole, Play, Plus, X } from "lucide-react";
 import type { Clip, Group } from "./libraryTypes";
 import "./watch-later.css";
+import VideoPreview from "./VideoPreview";
 
 export default function WatchLater({ group, videos, back, open, update }: {
   group: Group; videos: Clip[]; back: () => void; open: (clip: Clip) => void; update: (group: Group) => void;
@@ -41,7 +42,7 @@ export default function WatchLater({ group, videos, back, open, update }: {
         </header>
         {queue.length ? <ol>{queue.map((v, i) => <li key={v.id}>
           <button className="later-video" onClick={() => open(v)}>
-            <span className="later-thumb"><img src={v.image} alt="" /><small>{v.duration}</small></span>
+            <VideoPreview className="later-thumb" video={v}><small>{v.duration}</small></VideoPreview>
             <span className="later-info"><strong>{v.title}</strong><span>{v.author}</span></span>
           </button>
           <div className="later-actions">

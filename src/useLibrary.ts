@@ -17,8 +17,22 @@ const samples: Clip[] = [
   folder: "",
   invites: [],
 }));
+const guestHistoryKey = "mediary.guestHistory";
+function guestHistory(): Model["visits"] {
+  try {
+    const items = JSON.parse(localStorage.getItem(guestHistoryKey) || "[]");
+    return items.filter((v: Model["visits"][number]) => v?.user === "guest" &&
+      [v.id, v.time, v.duration, v.date].every(Number.isFinite)).slice(-50);
+  } catch {
+    return [];
+  }
+}
 function modelOf(state: ServerState): Model {
-  return { ...state.model, clips: [...state.model.clips, ...samples] };
+  return {
+    ...state.model,
+    visits: state.user === "guest" ? guestHistory() : state.model.visits,
+    clips: [...state.model.clips, ...samples],
+  };
 }
 function personal(model: Model, user: string) {
   const account = model.accounts.find((account) => account.id === user);
@@ -26,6 +40,7 @@ function personal(model: Model, user: string) {
     name: account?.name,
     doc: {
       interests: account?.interests || [],
+      stream: account?.stream,
       brand: model.branding[user] || {},
       clips: model.clips.filter((v) => v.owner === user),
       groups: model.groups.filter((g) => g.owner === user),
@@ -47,8 +62,14 @@ export function useLibrary(state: ServerState, onError: (message: string) => voi
   const [model, setModel] = useState(() => modelOf(state));
   const version = useRef(state.version);
   const pending = useRef(Promise.resolve());
-  const last = useRef(JSON.stringify(personal(modelOf(state), user)));
+  const last = useRef(JSON.stringify(personal(model, user)));
   const dirty = useRef(0);
+  useEffect(() => {
+    if (user !== "guest") return;
+    try {
+      localStorage.setItem(guestHistoryKey, JSON.stringify(model.visits.slice(-50)));
+    } catch { /* Private browsing can disable local storage. */ }
+  }, [user, model.visits]);
   useEffect(() => {
     if (user === "guest") return;
     const update = personal(model, user),
@@ -90,7 +111,9 @@ export function useLibrary(state: ServerState, onError: (message: string) => voi
         version.current = next.version;
         const merged = modelOf(next);
         last.current = JSON.stringify(personal(merged, user));
-        setModel((prev) => ({ ...merged, jobs: prev.jobs }));
+        setModel((prev) => ({
+          ...merged, jobs: prev.jobs, visits: user === "guest" ? prev.visits : merged.visits,
+        }));
       } catch {
         /* Retry on the next polling interval. */
       } finally {

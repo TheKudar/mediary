@@ -427,8 +427,8 @@
   background: #071004;
 }
 .watch-follow,
-.watch-actions button,
-.watch-collection,
+.watch-actions > button,
+.vote-group button,
 .comment-login,
 .watch-discussion form button {
   display: inline-flex;
@@ -447,8 +447,8 @@
 .watch-actions {
   gap: 7px;
 }
-.watch-actions button:hover,
-.watch-collection:hover,
+.watch-actions > button:hover,
+.vote-group button:hover,
 .comment-login:hover,
 .watch-follow[aria-pressed="true"]:hover {
   background: var(--surface-3);
@@ -468,7 +468,8 @@
   background: var(--surface-2);
   color: var(--text);
 }
-.watch-actions button[aria-pressed="true"] {
+.watch-actions button[aria-pressed="true"],
+.watch-actions:has(.collection-picker:popover-open) .watch-collection {
   color: var(--accent-text);
   background: color-mix(in srgb, var(--surface-2), var(--accent-text) 9%);
 }
@@ -489,21 +490,84 @@
   fill: currentColor;
   fill-opacity: 0.18;
 }
-.watch-collection {
-  position: relative;
-  cursor: pointer;
-}
-.watch-collection:focus-within {
-  outline: 2px solid var(--accent-text);
-}
-.watch-collection select {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  width: 100%;
-  cursor: pointer;
+.collection-picker {
+  --panel-width: min(308px, 100% - 24px);
+  position: fixed;
+  inset: auto;
+  left: clamp(12px, var(--trigger-right) - var(--panel-width), 100% - var(--panel-width) - 12px);
+  width: var(--panel-width);
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 15px;
   background: var(--surface);
   color: var(--text);
+  box-shadow: 0 12px 42px #0004, 0 2px 6px #0002;
+  font-size: 14px;
+}
+.collection-picker:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.collection-picker button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-radius: 9px;
+  transition: background-color 140ms, color 140ms;
+}
+.collection-picker button:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+.collection-close {
+  width: 30px;
+  height: 30px;
+  color: var(--muted);
+}
+.collection-row {
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px 9px 8px;
+}
+.collection-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-3);
+}
+.collection-row > svg {
+  color: var(--muted);
+}
+.collection-row:disabled {
+  cursor: default;
+}
+.collection-row:enabled:hover,
+.collection-close:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.collection-row:disabled > svg,
+.collection-row:hover > svg {
+  color: var(--accent-text);
+}
+.collection-create {
+  width: 100%;
+  min-height: 40px;
+  background: color-mix(in srgb, var(--accent-text) 11%, var(--surface));
+  color: var(--accent-text);
+  font-weight: 650;
+}
+.collection-create:hover {
+  background: color-mix(in srgb, var(--accent-text) 20%, var(--surface));
+}
+.catalog-dialog footer button.primary {
+  background: var(--accent);
+  color: #101908;
+  font-weight: 650;
 }
 .watch-description,
 .watch-main .movie-extra,
@@ -824,8 +888,8 @@
     gap: 6px;
     justify-content: space-between;
   }
-  .watch-actions button,
-  .watch-collection {
+  .watch-actions > button,
+  .vote-group button {
     font-size: 12px;
     gap: 5px;
     padding-inline: 9px;

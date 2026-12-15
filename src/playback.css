@@ -1,0 +1,178 @@
+.profile-menu {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  width: min(264px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--bar) - 12px);
+  overflow: auto;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 14px 42px #0004;
+}
+.profile-menu > div,
+.header-actions .profile-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.profile-menu > div {
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  margin-bottom: 5px;
+  padding-bottom: 14px;
+}
+.profile-menu button:last-child {
+  color: var(--muted);
+  margin-top: 6px;
+}
+.profile-menu button:is(:hover, :focus-visible),
+.live-heading .edit-stream:hover,
+.mini-player-bar button:hover {
+  background: var(--surface-3);
+}
+.profile-menu button:is(:hover, :focus-visible) svg,
+.mini-player-bar button:hover svg {
+  color: var(--accent-text);
+}
+.live-heading .edit-stream {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  margin-left: auto;
+  font-size: 13px;
+  background: var(--surface-2);
+}
+.stream-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 14px 18px;
+  overflow-wrap: anywhere;
+}
+.stream-caption span {
+  padding: 4px 9px;
+  font-weight: 600;
+  font-size: 12px;
+  background: var(--surface-2);
+  color: var(--accent-text);
+  border-radius: 6px;
+}
+.stream-dialog form {
+  font-size: 14px;
+  letter-spacing: normal;
+  font-weight: 500;
+}
+.stream-dialog input {
+  min-width: 0;
+  width: 100%;
+}
+.stream-dialog small {
+  font-size: 13px;
+}
+.stream-dialog footer button[type="submit"] {
+  background: var(--accent);
+  color: #101908;
+  border-color: transparent;
+  font-weight: 700;
+}
+.stream-dialog footer button[type="submit"]:hover {
+  background: #89ff58;
+}
+.stream-dialog header h2 {
+  white-space: normal;
+  line-height: 1.2;
+}
+@container stream (max-width: 490px) {
+  .live-heading .edit-stream {
+    font-size: 0;
+    gap: 0;
+    padding: 9px;
+  }
+}
+.card-preview {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 180ms;
+}
+.card-preview.is-playing {
+  opacity: 1;
+}
+.card-preview.is-playing ~ button[aria-label^="Открыть"] > span {
+  opacity: 0;
+}
+.resume-badge {
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  position: absolute;
+  bottom: 9px;
+  left: 8px;
+  background: #000c;
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+.watch-view.mini-player {
+  position: fixed;
+  z-index: 39;
+  right: clamp(12px, 2vw, 28px);
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: min(385px, calc(100vw - 24px), 100dvh);
+  background: var(--surface);
+  box-shadow: 0 12px 44px #0007;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.mini-player .watch-layout {
+  display: block;
+}
+.mini-player .movie-frame {
+  border-radius: 0;
+}
+.mini-player-bar,
+.mini-player-bar button {
+  display: flex;
+  align-items: center;
+}
+.mini-player-bar button {
+  padding: 12px 14px;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.mini-player-bar svg {
+  flex: none;
+}
+.mini-player-bar button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.platform-content:has(> .mini-player) {
+  padding-bottom: min(300px, calc(56.25vw + 70px));
+}
+@container (max-width: 375px) {
+  .movie-time span {
+    display: none;
+  }
+}
