@@ -95,7 +95,7 @@ public class LibraryCommandService {
                                 version)
                         == 1,
                 HttpStatus.CONFLICT);
-        notifyChanges(previous, document, memberId, name);
+        notifyChanges(previous, document, memberId);
         Set<Long> retainedIds = new HashSet<>();
         for (var video : document.path("clips")) retainedIds.add(video.path("id").asLong());
         for (var video : previous.path("clips"))
@@ -151,32 +151,44 @@ public class LibraryCommandService {
             previous.path(field).forEach(value -> existing.add(value.asText()));
             for (var value : document.path(field)) {
                 String pair = value.asText();
-                if (existing.contains(pair)) continue;
+                if (!existing.add(pair)) continue;
                 long video;
                 try {
                     video = Long.parseLong(pair.substring(memberId.toString().length() + 1));
                 } catch (NumberFormatException invalid) {
                     throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST);
                 }
-                if (!VideoCatalog.isSample(video)) catalog.requireVisible(video, memberId.toString());
+                if (!VideoCatalog.isSample(video)) {
+                    UUID owner = catalog.requireVisible(video, memberId.toString()).owner();
+                    if (field.equals("likes"))
+                        notifications.enqueue(owner, memberId, "like", video, "Лайк от пользователя «{name}»");
+                }
             }
         }
     }
 
     private void notifyChanges(
-            ObjectNode previous, ObjectNode document, UUID memberId, String name) {
+            ObjectNode previous, ObjectNode document, UUID memberId) {
         String ownerId = memberId.toString();
         Set<String> previousSubscriptions = new HashSet<>();
         previous.path("follows").forEach(entry -> previousSubscriptions.add(entry.asText()));
         for (var entry : document.path("follows"))
-            if (!previousSubscriptions.contains(entry.asText())) {
+            if (previousSubscriptions.add(entry.asText())) {
                 var recipients =
                         db.queryForList(
                                 "select id from member where id::text=?",
                                 UUID.class,
                                 entry.asText().substring(ownerId.length() + 1));
                 if (!recipients.isEmpty())
-                    notifications.enqueue(recipients.get(0), name + " подписался на канал");
+                    notifications.enqueue(recipients.get(0), memberId, "follow", null, "Новый подписчик — {name}");
             }
+        Set<Long> published = new HashSet<>();
+        for (var clip : previous.path("clips"))
+            if ("Публичное".equals(clip.path("privacy").asText())) published.add(clip.path("id").asLong());
+        for (var clip : document.path("clips")) {
+            long id = clip.path("id").asLong();
+            if ("Публичное".equals(clip.path("privacy").asText()) && published.add(id))
+                notifications.enqueue(null, memberId, "video", id, "Новое видео на канале «{name}»");
+        }
     }
 }

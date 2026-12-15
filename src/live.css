@@ -1,0 +1,431 @@
+.live-page {
+  container: stream / inline-size;
+  max-width: 1760px;
+  margin: auto;
+  color: var(--text);
+}
+.live-toolbar,
+.live-picker,
+.live-link,
+.live-heading,
+.session-status,
+.session-stats dt,
+.live-room .live-discussion form,
+.obs-body button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.live-toolbar {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 2px 0 22px;
+}
+.live-toolbar h1 {
+  margin-right: auto;
+  font-size: clamp(26px, 2.6cqw, 36px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+.live-picker,
+.live-link,
+.obs-reset {
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.live-picker {
+  min-width: 0;
+  position: relative;
+  padding-left: 9px;
+}
+.live-picker select {
+  min-width: 0;
+  width: clamp(215px, 20cqw, 260px);
+  appearance: none;
+  padding: 8px 36px 8px 44px;
+  margin: 0 -13px 0 -9px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  border-radius: inherit;
+}
+.live-picker option {
+  background: var(--surface);
+  color: var(--text);
+}
+.live-picker .user-bubble,
+.live-picker svg {
+  position: absolute;
+  pointer-events: none;
+}
+.live-picker .user-bubble {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+.live-picker svg {
+  right: 12px;
+}
+.live-link:hover,
+.obs-reset:hover,
+.live-picker:hover {
+  background: var(--surface-3);
+}
+.live-room {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(275px, 29cqw, 370px);
+  grid-template-areas: "preview chat";
+  gap: 16px;
+  align-items: start;
+}
+.live-room.is-author {
+  grid-template-areas: "session chat" "preview chat" "obs obs";
+}
+.live-panel {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.live-heading,
+.live-room .discussion-heading {
+  min-height: 51px;
+  gap: 10px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.live-heading > svg:first-child {
+  color: var(--accent-text);
+  flex: none;
+}
+.live-heading h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live-room .live-session {
+  grid-area: session;
+}
+.session-status {
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 1;
+  background: var(--surface-2);
+  color: var(--muted);
+  padding: 7px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.session-status[data-live="true"] {
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.session-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.session-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.12fr;
+  padding: 16px 0;
+  font-variant-numeric: tabular-nums;
+}
+.session-stats div {
+  padding: 0 clamp(18px, 2cqw, 32px);
+}
+.session-stats div + div {
+  border-left: 1px solid var(--border);
+}
+.session-stats dt {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+.session-stats dd {
+  font-size: clamp(21px, 1.9cqw, 28px);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-weight: 740;
+  margin-top: 8px;
+}
+.stream-preview {
+  grid-area: preview;
+}
+.stream-stage {
+  position: relative;
+  background: #07181a url("/channel-landscape.svg") center / cover;
+  aspect-ratio: 16/9;
+  max-height: 65dvh;
+  width: 100%;
+}
+.stream-stage > div {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  min-height: 0;
+  border-radius: 0;
+  border: 0;
+  background: black;
+}
+.stream-stage .empty {
+  padding: 12px;
+  text-align: center;
+  background: linear-gradient(#040b13a6, #060e12ac);
+  color: white;
+  font-size: clamp(16px, 1.6cqw, 22px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.stream-stage .empty svg {
+  padding: 12px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #071012b3;
+  color: var(--accent);
+  border: 1px solid #ffffff24;
+}
+.stream-stage .studio-player {
+  height: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 0;
+}
+.stream-stage [role="status"]:not(.empty) {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  left: 14px;
+  top: 14px;
+  background: #07090bda;
+  color: white;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.live-room .live-discussion {
+  grid-area: chat;
+  align-self: stretch;
+  min-height: 0;
+  min-width: 0;
+  height: auto;
+}
+.live-room .messages {
+  min-height: 0;
+  height: 0;
+}
+.live-room .messages p {
+  padding: 5px 0;
+}
+.live-room .messages:has(> span:only-child) {
+  display: grid;
+  place-content: center;
+}
+.live-room .messages span {
+  margin: 0;
+}
+.live-room .messages svg {
+  margin: 0 auto 12px;
+  color: var(--muted);
+}
+.live-room .live-discussion form {
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
+.live-room .live-discussion input,
+.obs-field input {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: 7px;
+  font-size: 14px;
+  padding: 10px 12px;
+  min-width: 0;
+  width: 100%;
+}
+.live-room .primary {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 7px;
+  color: #101908;
+  background: var(--accent);
+}
+.live-room .primary:hover {
+  background: #89ff58;
+}
+.obs-card {
+  grid-area: obs;
+}
+.obs-card summary {
+  cursor: pointer;
+  list-style: none;
+}
+.obs-card summary::-webkit-details-marker {
+  display: none;
+}
+.obs-card summary:hover {
+  background: var(--surface-2);
+}
+.obs-card:not([open]) summary {
+  border-bottom: 0;
+}
+.obs-card[open] summary > svg:last-child {
+  transform: rotate(180deg);
+}
+.obs-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 22px;
+  padding: 18px;
+  font-size: 13px;
+}
+.obs-field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+}
+.obs-field input {
+  grid-column: 1/-1;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.obs-field button {
+  font-size: 12px;
+  gap: 5px;
+  color: var(--accent-text);
+}
+.obs-field button:hover {
+  text-decoration: underline;
+}
+.obs-field #obs-key {
+  padding-right: 40px;
+}
+.obs-field .obs-reveal {
+  position: absolute;
+  right: 0;
+  inset-block: 0;
+  width: 38px;
+  justify-content: center;
+  color: var(--muted);
+}
+.obs-body button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.obs-body p,
+.obs-body [role="status"] {
+  grid-column: 1/-1;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.obs-body p strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.obs-reset {
+  width: fit-content;
+  font-size: 13px;
+  min-height: 36px;
+}
+@container stream (min-width: 1240px) {
+  .live-room.is-author {
+    grid-template-columns: minmax(0, 1fr) clamp(284px, 23cqw, 395px) clamp(300px, 22cqw, 360px);
+    grid-template-areas: "session chat obs" "preview chat obs";
+  }
+  .obs-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .obs-body p {
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+}
+@container stream (max-width: 779px) {
+  .live-toolbar h1 {
+    width: 100%;
+    margin-bottom: 6px;
+  }
+  .live-toolbar {
+    margin-bottom: 16px;
+  }
+  .live-picker {
+    flex: 1;
+  }
+  .live-picker select {
+    width: calc(100% + 22px);
+  }
+  .live-room,
+  .live-room.is-author {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "preview" "chat";
+    gap: 12px;
+  }
+  .live-room.is-author {
+    grid-template-areas: "session" "preview" "obs" "chat";
+  }
+  .live-room .live-discussion {
+    height: min(65dvh, 430px);
+  }
+  .obs-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container stream (max-width: 520px) {
+  .live-link span {
+    display: none;
+  }
+  .live-heading,
+  .live-room .discussion-heading {
+    font-size: 14px;
+    gap: 7px;
+    min-height: 46px;
+    padding: 10px 12px;
+  }
+  .session-status {
+    font-size: 11px;
+    gap: 5px;
+    padding: 6px;
+  }
+  .session-stats {
+    padding: 13px 0;
+    text-align: center;
+  }
+  .session-stats div {
+    padding: 0 3px;
+  }
+  .session-stats dt {
+    display: block;
+    font-size: 11px;
+  }
+  .session-stats svg {
+    display: none;
+  }
+  .session-stats dd {
+    font-size: 17px;
+  }
+  .obs-body {
+    padding: 14px;
+  }
+  .stream-stage .empty svg {
+    width: 46px;
+    height: 46px;
+    padding: 9px;
+  }
+}

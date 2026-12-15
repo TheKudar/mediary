@@ -34,7 +34,7 @@ public class CommentController {
         String key = UUID.randomUUID().toString();
         db.update("insert into video_comment(author,key,video_id,body) values(?,?,?,?)",author,key,video,body);
         String name = db.queryForObject("select name from member where id=?",String.class,author);
-        if (recipient!=null && !recipient.equals(author)) notices.enqueue(recipient,name+" оставил комментарий");
+        if (recipient != null) notices.enqueue(recipient,author,"comment",video,"Комментарий от пользователя «{name}»");
         return Map.of("id",video,"key",key,"text",body,"authorId",author,"user",name);
     }
 

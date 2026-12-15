@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Files;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,7 @@ public class LibraryQueryService {
         for (String field : List.of("folders", "branding", "notices", "jobs"))
             model.putObject(field);
         long version = 0;
+        Map<String, Integer> subscriberCounts = new HashMap<>();
         Set<Long> visibleClipIds = new HashSet<>(List.of(91L, 92L));
         var members =
                 db.queryForList(
@@ -63,11 +65,25 @@ public class LibraryQueryService {
             String id = row.get("id").toString();
             boolean isOwner = id.equals(viewer);
             var document = documents.read((String) row.get("data"));
+            // Count each viewer once per channel without exposing their subscriptions.
+            Set<String> subscriptions = new HashSet<>();
+            String prefix = id + ":";
+            for (var entry : document.path("follows")) {
+                String pair = entry.asText();
+                if (pair.startsWith(prefix) && subscriptions.add(pair))
+                    subscriberCounts.merge(pair.substring(prefix.length()), 1, Integer::sum);
+            }
             var profile =
                     model.withArray("accounts")
                             .addObject()
                             .put("id", id)
                             .put("name", row.get("name").toString());
+            var stream = document.path("stream");
+            if (stream.path("title").isTextual() && stream.path("category").isTextual()) {
+                profile.putObject("stream")
+                        .put("title", stream.path("title").asText())
+                        .put("category", stream.path("category").asText());
+            }
             if (isOwner) {
                 profile.put("email", row.get("email").toString());
                 profile.set("interests", document.path("interests"));
@@ -89,6 +105,9 @@ public class LibraryQueryService {
                     ((ObjectNode) model.get("folders")).set(id, document.get("folderList"));
             }
         }
+        for (var account : model.withArray("accounts"))
+            ((ObjectNode) account).put(
+                    "subscribers", subscriberCounts.getOrDefault(account.path("id").asText(), 0));
         for (var row : members) {
             var document = documents.read((String) row.get("data"));
             appendCommunityActivity(model, document, viewer, visibleClipIds);

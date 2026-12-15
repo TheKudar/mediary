@@ -94,21 +94,23 @@ function LiveCover({ stream, compact }: { stream: RankedStream; compact: boolean
 
 function StreamCard({
   stream,
-  name,
+  account,
   compact,
 }: {
   stream: RankedStream;
-  name: string;
+  account: Account;
   compact: boolean;
 }) {
   const href = "?live=" + encodeURIComponent(stream.channel);
+  const {name, stream: details} = account;
   const cover = <LiveCover stream={stream} compact={compact} />;
   if (compact)
     return (
       <a href={href} className="group flex items-center gap-3 border-t border-[var(--border)] py-2.5">
         {cover}
         <span className="min-w-0">
-          <strong className="block truncate">{name}</strong>
+          <strong className="block truncate">{details?.title || name}</strong>
+          {details && <small className="block truncate">{name} · {details.category}</small>}
           <small>В эфире · {viewerLabel(stream.viewers)}</small>
         </span>
       </a>
@@ -134,7 +136,8 @@ function StreamCard({
             {initials}
           </span>
           <div className="min-w-0">
-            <h3 className="truncate text-[14px] font-semibold leading-[1.35]">{name}</h3>
+            <h3 className="truncate text-[14px] font-semibold leading-[1.35]">{details?.title || name}</h3>
+            {details && <div className="mt-1 truncate text-xs text-[var(--muted)]">{name} · {details.category}</div>}
             <div className="mt-1 text-xs text-[var(--muted)]">В эфире с {start}</div>
           </div>
         </div>
@@ -193,8 +196,8 @@ export default function LiveRecommendations({
   compact?: boolean;
 }) {
   const { active, failed } = useStreams();
-  const names = new Map(accounts.map((account) => [account.id, account.name]));
-  const channels = active?.filter((stream) => names.has(stream.channel)).slice(0, limit);
+  const byId = new Map(accounts.map((account) => [account.id, account]));
+  const channels = active?.filter((stream) => byId.has(stream.channel)).slice(0, limit);
   if (!channels?.length)
     return standalone ? (
       <p className="empty col-span-full" role="status">
@@ -209,7 +212,7 @@ export default function LiveRecommendations({
     <StreamCard
       key={stream.channel + stream.startedAt}
       stream={stream}
-      name={names.get(stream.channel)!}
+      account={byId.get(stream.channel)!}
       compact={compact}
     />
   ));
