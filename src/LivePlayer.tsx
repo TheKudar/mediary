@@ -40,7 +40,8 @@ export default function LivePlayer({ channel }: { channel: string }) {
         startedAt = stream.startedAt;
         if (!controller.signal.aborted) setStatus(stream);
       } catch {
-        if (!controller.signal.aborted) setStatus("unavailable");
+        // A failed status request does not interrupt video that is already playing.
+        if (!controller.signal.aborted && !startedAt) setStatus("unavailable");
       } finally {
         if (!controller.signal.aborted) timer = setTimeout(checkStatus, 3000);
       }
@@ -102,6 +103,7 @@ function HlsPlayer({
       retry = setTimeout(() => setAttempt((n) => n + 1), 2000);
     }
     video.addEventListener("error", reconnect);
+    video.addEventListener("ended", reconnect);
     // Some browsers advertise native HLS but fail to parse separate fMP4 audio and video tracks.
     void import("hls.js")
       .then(({ default: Hls }) => {
@@ -111,7 +113,11 @@ function HlsPlayer({
           else setUnsupported(true);
           return;
         }
-        player = new Hls();
+        player = new Hls({
+          liveSyncDurationCount: 3,
+          liveMaxLatencyDurationCount: 6,
+          maxLiveSyncPlaybackRate: 1.05,
+        });
         player.on(Hls.Events.ERROR, (_, data) => {
           if (data.fatal) reconnect();
         });
@@ -123,6 +129,7 @@ function HlsPlayer({
       active = false;
       clearTimeout(retry);
       video.removeEventListener("error", reconnect);
+      video.removeEventListener("ended", reconnect);
       player?.destroy();
       video.removeAttribute("src");
       video.load();
@@ -146,7 +153,6 @@ function HlsPlayer({
         autoPlay
         aria-label="Прямая трансляция"
         onCanPlay={() => setReady(true)}
-        onEnded={() => setAttempt((n) => n + 1)}
       />
     </div>
   );
