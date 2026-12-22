@@ -3,78 +3,41 @@ import LivePlayer from "./LivePlayer";
 import ObsSettings from "./ObsSettings";
 import StreamEditor, { type StreamDetails } from "./StreamEditor";
 import {
-  Activity,
-  ChevronDown,
-  Clock3,
   Eye,
   Link2,
   MessageSquare,
   MonitorPlay,
   PanelRightClose,
   Send,
-  Users,
 } from "lucide-react";
-import { useStreams, viewerLabel } from "./LiveRecommendations";
+import LiveRecommendations, { useStreams, viewerLabel } from "./LiveRecommendations";
 import type { Account, Model } from "./libraryTypes";
 
 type Entry = { id: number; name: string; message: string };
 
-function Elapsed({ startedAt }: { startedAt?: string }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!startedAt) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [startedAt]);
-  const start = Date.parse(startedAt || "");
-  const duration = Number.isFinite(start) ? Math.max(0, Math.floor((now - start) / 1000)) : 0;
+export function LiveDetails({
+  channel,
+  title,
+  category,
+}: {
+  channel: string;
+  title?: string;
+  category?: string;
+}) {
+  const { active, failed } = useStreams();
+  const stream = failed ? undefined : active?.find((item) => item.channel === channel);
+  if (!title && !stream) return null;
   return (
-    <>
-      {[Math.floor(duration / 3600), Math.floor(duration / 60) % 60, duration % 60]
-        .map((n) => String(n).padStart(2, "0"))
-        .join(":")}
-    </>
-  );
-}
-
-function SessionInfo({ account }: { account: Account }) {
-  const { active } = useStreams();
-  const stream = active?.find((item) => item.channel === account.id);
-  return (
-    <section className="live-panel live-session">
-      <header className="live-heading">
-        <Activity size={18} />
-        <h2>Информация о сессии</h2>
-        <span className="session-status" data-live={!!stream}>
-          {stream ? "В эфире" : active ? "Офлайн" : "Нет данных"}
-        </span>
-      </header>
-      <dl className="session-stats">
-        <div>
-          <dt>
-            <Eye size={16} />
-            Зрители
-          </dt>
-          <dd>{active ? (stream?.viewers ?? 0) : "—"}</dd>
-        </div>
-        <div>
-          <dt>
-            <Users size={16} />
-            Подписчики
-          </dt>
-          <dd>{account.subscribers ?? "—"}</dd>
-        </div>
-        <div>
-          <dt>
-            <Clock3 size={16} />
-            Время в эфире
-          </dt>
-          <dd>
-            {active ? <Elapsed key={stream?.startedAt} startedAt={stream?.startedAt} /> : "—"}
-          </dd>
-        </div>
-      </dl>
-    </section>
+    <div className="stream-caption">
+      {title && <strong>{title}</strong>}
+      {category && <span>{category}</span>}
+      {stream && (
+        <p className="live-viewers">
+          <Eye size={16} aria-hidden="true" />
+          {viewerLabel(stream.viewers)}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -83,7 +46,6 @@ export default function Live({
   accounts,
   branding,
   selected,
-  selectChannel,
   categories,
   saveStream,
 }: {
@@ -91,47 +53,18 @@ export default function Live({
   accounts: Account[];
   branding: Model["branding"];
   selected: string;
-  selectChannel: (owner: string) => void;
   categories: string[];
   saveStream: (details: StreamDetails) => void;
 }) {
-  const account = selected ? accounts.find((a) => a.id === selected) : accounts[0];
+  const account = accounts.find((a) => a.id === selected);
   const channel = account?.id;
   const mine = channel === user && user !== "guest";
   const brand = channel ? branding[channel] : undefined;
   return (
     <section className="live-page">
       <header className="live-toolbar">
-        <h1>Прямая трансляция</h1>
-        {!!accounts.length && (
-          <label className="live-picker">
-            <span className="user-bubble" aria-hidden="true">
-              {brand?.avatar ? (
-                <img className="channel-mini" src={brand.avatar} alt="" />
-              ) : (
-                account?.name[0]?.toUpperCase()
-              )}
-            </span>
-            <select
-              aria-label="Канал"
-              value={channel || ""}
-              onChange={(e) => selectChannel(e.target.value)}
-            >
-              {!channel && (
-                <option value="" disabled>
-                  Выберите канал
-                </option>
-              )}
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={15} aria-hidden="true" />
-          </label>
-        )}
-        {channel && (
+        <h1>{selected ? "Прямая трансляция" : "Прямые эфиры"}</h1>
+        {mine && channel && (
           <a
             className="live-link"
             aria-label="Ссылка для зрителей"
@@ -151,11 +84,14 @@ export default function Live({
             Создать аккаунт
           </a>
         </div>
+      ) : !selected ? (
+        <div className="studio-grid">
+          <LiveRecommendations accounts={accounts} standalone />
+        </div>
       ) : !account || !channel ? (
         <p className="empty">Канал не найден</p>
       ) : (
         <div className={mine ? "live-room is-author" : "live-room"} key={channel}>
-          {mine && <SessionInfo account={account} />}
           <section className="live-panel stream-preview">
             <header className="live-heading">
               <MonitorPlay size={18} />
@@ -170,12 +106,13 @@ export default function Live({
                   alt=""
                 />
               )}
-              <LivePlayer channel={channel} />
+              <LivePlayer channel={channel} muted={mine} />
             </div>
-            {(mine || account.stream) && <div className="stream-caption">
-              <strong>{account.stream?.title || "Эфир канала " + account.name}</strong>
-              <span>{account.stream?.category || "Категория не выбрана"}</span>
-            </div>}
+            <LiveDetails
+              channel={channel}
+              title={account.stream?.title || (mine ? "Эфир канала " + account.name : undefined)}
+              category={account.stream?.category || (mine ? "Категория не выбрана" : undefined)}
+            />
           </section>
           {mine && <ObsSettings user={user} />}
           <LiveChat channel={channel} user={user} />
@@ -194,8 +131,6 @@ export function LiveChat({
   channel: string;
   onClose?: () => void;
 }) {
-  const { active: streams } = useStreams();
-  const stream = streams?.find((item) => item.channel === channel);
   const [items, setItems] = useState<Entry[]>([]),
     [error, setError] = useState("");
   const messages = useRef<HTMLDivElement>(null);
@@ -236,7 +171,6 @@ export function LiveChat({
       <div className="discussion-heading">
         <MessageSquare size={18} />
         <strong>Чат</strong>
-        {stream && <small className="ml-auto">{viewerLabel(stream.viewers)}</small>}
         {onClose && (
           <button
             className="action-glyph ml-auto"

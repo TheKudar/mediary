@@ -29,6 +29,9 @@ import org.springframework.web.bind.annotation.RestController;
 import studio.mediary.processing.LiveCovers;
 import studio.mediary.messaging.NotificationOutbox;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.Comparator;
@@ -84,7 +87,7 @@ public class LiveController {
     }
 
     record StreamStatus(String startedAt) {}
-    record RankedStream(String channel, long viewers, String startedAt) {}
+    record RankedStream(String channel, long viewers, String startedAt, Long elapsedMs) {}
     private record Broadcast(String channel, String startedAt) {}
 
     @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 3000, initialDelay = 5000)
@@ -139,13 +142,23 @@ public class LiveController {
                     (org.springframework.jdbc.core.RowCallbackHandler) row -> counts.put(
                             new Broadcast(row.getString(1), row.getString(2)), row.getLong(3)));
         }
+        Instant sampledAt = Instant.now();
         var ranked = active.entrySet().stream()
                 .map(entry -> new RankedStream(entry.getKey(),
                         counts.getOrDefault(new Broadcast(entry.getKey(), entry.getValue()), 0L),
-                        entry.getValue()))
+                        entry.getValue(), elapsedSince(entry.getValue(), sampledAt)))
                 .sorted(Comparator.comparingLong(RankedStream::viewers).reversed().thenComparing(RankedStream::channel))
                 .toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ranked);
+    }
+
+    private static Long elapsedSince(String startedAt, Instant sampledAt) {
+        if (startedAt == null) return null;
+        try {
+            return Math.max(0, Duration.between(Instant.parse(startedAt), sampledAt).toMillis());
+        } catch (DateTimeParseException invalidTime) {
+            return null;
+        }
     }
 
     @GetMapping(value = "/api/live/{channel}/cover.jpg", produces = MediaType.IMAGE_JPEG_VALUE)

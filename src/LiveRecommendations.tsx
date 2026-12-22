@@ -3,8 +3,9 @@ import { Eye, Play, Radio } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Account } from "./libraryTypes";
 
-type RankedStream = { channel: string; viewers: number; startedAt: string };
-const StreamContext = createContext<{ active: RankedStream[] | null; failed: boolean }>({
+type RankedStream = { channel: string; viewers: number; startedAt: string; elapsedMs: number | null };
+type SampledStream = RankedStream & { sampledAt: number };
+const StreamContext = createContext<{ active: SampledStream[] | null; failed: boolean }>({
   active: null,
   failed: false,
 });
@@ -147,7 +148,7 @@ function StreamCard({
 }
 
 export function StreamProvider({ children }: { children: ReactNode }) {
-  const [active, setActive] = useState<RankedStream[] | null>(null);
+  const [active, setActive] = useState<SampledStream[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -162,12 +163,13 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         if (!response.ok) throw Error();
         const channels: RankedStream[] = await response.json();
         if (!controller.signal.aborted) {
-          setActive(channels);
+          const sampledAt = performance.now();
+          setActive(channels.map((stream) => ({ ...stream, sampledAt })));
           setFailed(false);
         }
       } catch {
         if (!controller.signal.aborted) {
-          setActive(null);
+          // Keep the last known streams so a failed poll doesn't unmount channel playback.
           setFailed(true);
         }
       } finally {

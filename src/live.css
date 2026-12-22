@@ -5,11 +5,8 @@
   color: var(--text);
 }
 .live-toolbar,
-.live-picker,
 .live-link,
 .live-heading,
-.session-status,
-.session-stats dt,
 .live-room .live-discussion form,
 .obs-body button {
   display: flex;
@@ -28,7 +25,6 @@
   line-height: 1.2;
   letter-spacing: -0.04em;
 }
-.live-picker,
 .live-link,
 .obs-reset {
   min-height: 40px;
@@ -39,41 +35,8 @@
   font-size: 14px;
   font-weight: 650;
 }
-.live-picker {
-  min-width: 0;
-  position: relative;
-  padding-left: 9px;
-}
-.live-picker select {
-  min-width: 0;
-  width: clamp(215px, 20cqw, 260px);
-  appearance: none;
-  padding: 8px 36px 8px 44px;
-  margin: 0 -13px 0 -9px;
-  cursor: pointer;
-  text-overflow: ellipsis;
-  border-radius: inherit;
-}
-.live-picker option {
-  background: var(--surface);
-  color: var(--text);
-}
-.live-picker .user-bubble,
-.live-picker svg {
-  position: absolute;
-  pointer-events: none;
-}
-.live-picker .user-bubble {
-  width: 26px;
-  height: 26px;
-  font-size: 12px;
-}
-.live-picker svg {
-  right: 12px;
-}
 .live-link:hover,
-.obs-reset:hover,
-.live-picker:hover {
+.obs-reset:hover {
   background: var(--surface-3);
 }
 .live-room {
@@ -84,7 +47,7 @@
   align-items: start;
 }
 .live-room.is-author {
-  grid-template-areas: "session chat" "preview chat" "obs obs";
+  grid-template-areas: "preview chat" "obs obs";
 }
 .live-panel {
   min-width: 0;
@@ -111,54 +74,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.live-room .live-session {
-  grid-area: session;
-}
-.session-status {
-  margin-left: auto;
-  font-size: 12px;
-  line-height: 1;
-  background: var(--surface-2);
-  color: var(--muted);
-  padding: 7px 10px;
-  border-radius: 6px;
-  white-space: nowrap;
-}
-.session-status[data-live="true"] {
-  color: var(--accent-text);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-.session-status::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.session-stats {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1.12fr;
-  padding: 16px 0;
-  font-variant-numeric: tabular-nums;
-}
-.session-stats div {
-  padding: 0 clamp(18px, 2cqw, 32px);
-}
-.session-stats div + div {
-  border-left: 1px solid var(--border);
-}
-.session-stats dt {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 550;
-}
-.session-stats dd {
-  font-size: clamp(21px, 1.9cqw, 28px);
-  line-height: 1.15;
-  letter-spacing: -0.03em;
-  font-weight: 740;
-  margin-top: 8px;
-}
 .stream-preview {
   grid-area: preview;
 }
@@ -169,9 +84,11 @@
   max-height: 65dvh;
   width: 100%;
 }
-.stream-stage > div {
+.stream-stage > div:not(:fullscreen) {
   position: absolute;
   inset: 0;
+  height: 100%;
+  max-height: 100%;
   margin: 0;
   min-height: 0;
   border-radius: 0;
@@ -202,7 +119,7 @@
   object-fit: contain;
   border-radius: 0;
 }
-.stream-stage [role="status"]:not(.empty) {
+.live-player-status {
   position: absolute;
   z-index: 1;
   pointer-events: none;
@@ -213,6 +130,20 @@
   padding: 6px 10px;
   border-radius: 6px;
   font-size: 13px;
+}
+.live-elapsed {
+  border-inline-start: 1px solid #ffffff40;
+  padding-inline-start: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.live-viewers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
 }
 .live-room .live-discussion {
   grid-area: chat;
@@ -365,12 +296,6 @@
   .live-toolbar {
     margin-bottom: 16px;
   }
-  .live-picker {
-    flex: 1;
-  }
-  .live-picker select {
-    width: calc(100% + 22px);
-  }
   .live-room,
   .live-room.is-author {
     grid-template-columns: minmax(0, 1fr);
@@ -378,7 +303,7 @@
     gap: 12px;
   }
   .live-room.is-author {
-    grid-template-areas: "session" "preview" "obs" "chat";
+    grid-template-areas: "preview" "obs" "chat";
   }
   .live-room .live-discussion {
     height: min(65dvh, 430px);
@@ -397,28 +322,6 @@
     gap: 7px;
     min-height: 46px;
     padding: 10px 12px;
-  }
-  .session-status {
-    font-size: 11px;
-    gap: 5px;
-    padding: 6px;
-  }
-  .session-stats {
-    padding: 13px 0;
-    text-align: center;
-  }
-  .session-stats div {
-    padding: 0 3px;
-  }
-  .session-stats dt {
-    display: block;
-    font-size: 11px;
-  }
-  .session-stats svg {
-    display: none;
-  }
-  .session-stats dd {
-    font-size: 17px;
   }
   .obs-body {
     padding: 14px;

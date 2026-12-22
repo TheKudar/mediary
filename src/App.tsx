@@ -868,18 +868,17 @@ export default function App({ state }: { state: ServerState }) {
   }, [msg]);
   const [mini, setMini] = useState(false);
   const [liveChannel, setLiveChannel] = useState(entry.get("live") || (user === "guest" ? "" : user));
-  const selectLiveChannel = (owner: string) => {
-    setLiveChannel(owner);
-    window.history.replaceState(null, "", "?live=" + encodeURIComponent(owner));
-  };
   const playing = useRef(false);
   const navigate = (p: Page) => {
     if (p === "analytics") {
       location.assign(studioUrl());
       return;
     }
-    if (p === "live") selectLiveChannel(user === "guest" ? "" : user);
-    else if (p !== "player") window.history.replaceState(null, "", p === "settings" ? "?settings" : location.pathname);
+    if (p === "live") {
+      const owner = user === "guest" ? "" : user;
+      setLiveChannel(owner);
+      window.history.replaceState(null, "", "?live=" + encodeURIComponent(owner));
+    } else if (p !== "player") window.history.replaceState(null, "", p === "settings" ? "?settings" : location.pathname);
     if (
       user === "guest" &&
       [
@@ -1932,7 +1931,7 @@ export default function App({ state }: { state: ServerState }) {
     );
   else if (page === "live")
     body = <Live user={user} accounts={m.accounts} branding={m.branding}
-      selected={liveChannel} selectChannel={selectLiveChannel}
+      selected={liveChannel}
       categories={[...new Set(["Общение", ...categoryArt, ...interestOptions, ...visible.map(v => v.category)])]}
       saveStream={stream => setM(s => ({
         ...s, accounts: s.accounts.map(a => a.id === user ? {...a, stream} : a),

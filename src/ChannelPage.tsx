@@ -23,7 +23,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { LiveChat } from "./Live";
+import { LiveChat, LiveDetails } from "./Live";
 import LivePlayer from "./LivePlayer";
 import { useStreams } from "./LiveRecommendations";
 import { imageCover } from "./videoDetails";
@@ -264,11 +264,8 @@ export default function ChannelPage({
         <div className="channel-main">
           {stream ? (
             <>
-              <LivePlayer channel={owner} />
-              {account?.stream && <div className="stream-caption">
-                <strong>{account.stream.title}</strong>
-                <span>{account.stream.category}</span>
-              </div>}
+              <LivePlayer channel={owner} muted={mine} />
+              <LiveDetails channel={owner} title={account?.stream?.title} category={account?.stream?.category} />
             </>
           ) : (
             <Cover banner={brand.banner}>
